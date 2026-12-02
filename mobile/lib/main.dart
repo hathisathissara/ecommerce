@@ -1,18 +1,19 @@
 // lib/main.dart
 import 'providers/auth_provider.dart';
-import 'screens/login_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'services/api_service.dart';
 import 'providers/cart_provider.dart';
+import 'providers/wishlist_provider.dart';
 import 'widgets/product_card.dart';
-import 'screens/profile_screen.dart';
 import 'screens/product_detail_screen.dart';
 import 'screens/cart_screen.dart';
 import 'screens/shop_screen.dart';
 import 'screens/search_screen.dart';
-import 'screens/track_order_screen.dart';
+import 'screens/wishlist_screen.dart';
+import 'screens/my_orders_screen.dart';
+import 'screens/account_screen.dart';
 
 void main() {
   runApp(
@@ -20,6 +21,11 @@ void main() {
       providers: [
         ChangeNotifierProvider(create: (_) => CartProvider()),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, WishlistProvider>(
+          create: (_) => WishlistProvider(),
+          update: (_, auth, wishlist) =>
+              (wishlist ?? WishlistProvider())..syncWithAuth(auth.token),
+        ),
       ],
       child: const LumosStoreApp(),
     ),
@@ -84,11 +90,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
   }
 
-  void _navigateToTrack() {
+  void _navigateToOrders() {
     setState(() {
       _selectedShopCategory = null;
       _searchQuery = null;
-      _currentIndex = 2;
+      _currentIndex = 3;
     });
   }
 
@@ -104,89 +110,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  // Show bottom sheet with user profile and logout option
-  void _showUserAccountSheet(BuildContext context, AuthProvider auth) {
-    final user = auth.user!;
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: Colors.black,
-                backgroundImage: (user['image'] != null && user['image'].toString().isNotEmpty)
-                    ? CachedNetworkImageProvider(user['image'])
-                    : null,
-                child: (user['image'] == null || user['image'].toString().isEmpty)
-                    ? Text(
-                        (user['name'] ?? 'U')[0].toUpperCase(),
-                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                user['name'] ?? 'Customer',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                user['email'] ?? '',
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
-              ),
-              const SizedBox(height: 24),
-              // 👤 My Profile Button
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.person_outline, size: 18),
-                  label: const Text('MY PROFILE & ADDRESS', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black)),
-                  onPressed: () {
-                    Navigator.pop(context); // Close bottom sheet
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red[50],
-                    foregroundColor: Colors.red,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('LOGOUT', style: TextStyle(fontWeight: FontWeight.bold)),
-                  onPressed: () {
-                    auth.logout();
-                    Navigator.pop(context);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
@@ -194,23 +117,28 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onCategoryTap: _navigateToShopCategory,
         onSearchTap: _navigateToShopSearch,
         onShopTap: _navigateToShop,
-        onTrackTap: _navigateToTrack,
+        onTrackTap: _navigateToOrders,
       ),
       ShopScreen(
         initialCategory: _selectedShopCategory,
         initialSearchQuery: _searchQuery,
       ),
-      const TrackOrderScreen(),
+      WishlistScreen(onExploreShop: _navigateToShop),
+      const MyOrdersScreen(showAppBar: false),
+      const AccountScreen(),
     ];
+
+    const List<String> tabTitles = ['', 'SHOP', 'WISHLIST', 'MY ORDERS', 'PROFILE'];
+    final bool showTitleHeader = _currentIndex != 0;
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: _currentIndex == 1 ? NavigationToolbar.kMiddleSpacing : 16,
-        centerTitle: _currentIndex == 1,
-        title: _currentIndex == 1
-            ? const Text(
-                'SHOP',
-                style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 17),
+        titleSpacing: showTitleHeader ? NavigationToolbar.kMiddleSpacing : 16,
+        centerTitle: showTitleHeader,
+        title: showTitleHeader
+            ? Text(
+                tabTitles[_currentIndex],
+                style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 17),
               )
             : GestureDetector(
                 onTap: _openSearchOverlay,
@@ -242,47 +170,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
               ),
         actions: [
-          // 👤 User Account / Login Button
-          Consumer<AuthProvider>(
-            builder: (context, auth, _) {
-              if (!auth.isLoggedIn) {
-                return IconButton(
-                  icon: const Icon(Icons.person_outline),
-                  tooltip: 'Sign In',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    );
-                  },
-                );
-              }
-
-              final user = auth.user!;
-              final String? imageUrl = user['image'];
-
-              return Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: GestureDetector(
-                  onTap: () => _showUserAccountSheet(context, auth),
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Colors.black,
-                    backgroundImage: (imageUrl != null && imageUrl.isNotEmpty)
-                        ? CachedNetworkImageProvider(imageUrl)
-                        : null,
-                    child: (imageUrl == null || imageUrl.isEmpty)
-                        ? Text(
-                            (user['name'] ?? 'U')[0].toUpperCase(),
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          )
-                        : null,
-                  ),
-                ),
-              );
-            },
-          ),
-
           // 🛍️ Cart Button with Dynamic Badge
           Consumer<CartProvider>(
             builder: (context, cart, child) {
@@ -323,6 +210,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
       body: screens[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
         currentIndex: _currentIndex,
         onTap: (index) {
           setState(() {
@@ -340,7 +228,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.grid_view_outlined), activeIcon: Icon(Icons.grid_view), label: 'Shop'),
-          BottomNavigationBarItem(icon: Icon(Icons.local_shipping_outlined), activeIcon: Icon(Icons.local_shipping), label: 'Track'),
+          BottomNavigationBarItem(icon: Icon(Icons.favorite_outline), activeIcon: Icon(Icons.favorite), label: 'Wishlist'),
+          BottomNavigationBarItem(icon: Icon(Icons.inventory_2_outlined), activeIcon: Icon(Icons.inventory_2), label: 'Orders'),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );

@@ -240,6 +240,73 @@ class ApiService {
     return null;
   }
 
+  // Fetch logged-in user's order history
+  static Future<List<dynamic>> fetchUserOrders(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/user/orders'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is List) return decoded;
+      return [];
+    } else {
+      throw Exception('Failed to load your orders');
+    }
+  }
+
+  // Fetch logged-in user's wishlist from database
+  static Future<List<Map<String, dynamic>>> fetchWishlist(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/user/wishlist'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['wishlist'] is List) {
+        return (decoded['wishlist'] as List)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
+      return [];
+    } else {
+      throw Exception('Failed to load wishlist');
+    }
+  }
+
+  // Toggle product in user's database wishlist
+  static Future<List<Map<String, dynamic>>> toggleWishlistItem(
+    String token,
+    String productId,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/user/wishlist'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'productId': productId}),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['wishlist'] is List) {
+        return (decoded['wishlist'] as List)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
+      return [];
+    } else {
+      throw Exception('Failed to update wishlist');
+    }
+  }
+
   // Update customer profile (Name, Phone, Address)
   static Future<Map<String, dynamic>> updateProfile({
     required String token,

@@ -9,6 +9,7 @@ const userSchema = new Schema(
     image: { type: String, default: "" },
     phone: { type: String, default: "" }, // Customer phone number
     address: { type: String, default: "" }, // Customer default delivery address
+    wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
     provider: {
       type: String,
       enum: ["credentials", "google", "facebook"],
@@ -19,7 +20,12 @@ const userSchema = new Schema(
   { timestamps: true }
 );
 
-if (models.User && (!models.User.schema.path("phone") || !models.User.schema.path("address"))) {
+if (
+  models.User &&
+  (!models.User.schema.path("phone") ||
+    !models.User.schema.path("address") ||
+    !models.User.schema.path("wishlist"))
+) {
   delete models.User;
 }
 

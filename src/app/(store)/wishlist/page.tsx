@@ -3,24 +3,39 @@
 
 import { useWishlist } from "@/context/WishlistContext";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import Image from "next/image";
 
 export default function WishlistPage() {
-  const { wishlistItems, toggleWishlist } = useWishlist();
+  const { user, loading: authLoading } = useAuth();
+  const { wishlistItems, loading: wishlistLoading, toggleWishlist } = useWishlist();
   const { addToCart } = useCart();
-  const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setMounted(true), 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (!mounted) {
+  if (authLoading || wishlistLoading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <p className="text-sm font-medium text-gray-400 animate-pulse">Loading Wishlist...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 rounded-2xl bg-gray-50 flex items-center justify-center text-4xl mb-6">
+          ♡
+        </div>
+        <h2 className="text-xl font-black text-gray-900 mb-2">Sign In to View Your Wishlist</h2>
+        <p className="text-xs text-gray-500 mb-8 max-w-sm leading-relaxed">
+          Log in to your account to save products and access your wishlist across web and mobile.
+        </p>
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3.5 rounded-xl font-bold text-sm hover:bg-gray-700 transition"
+        >
+          Sign In <span>→</span>
+        </Link>
       </div>
     );
   }

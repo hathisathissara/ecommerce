@@ -2,8 +2,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
+import '../providers/wishlist_provider.dart';
 import 'checkout_screen.dart';
+import 'login_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Map<String, dynamic> product;
@@ -137,6 +140,31 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           prod['name'] ?? '',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          Consumer<WishlistProvider>(
+            builder: (context, wishlist, _) {
+              final prodId = (prod['_id'] ?? '').toString();
+              final isSaved = wishlist.isInWishlist(prodId);
+              return IconButton(
+                icon: Icon(
+                  isSaved ? Icons.favorite : Icons.favorite_border,
+                  color: isSaved ? Colors.red : Colors.black,
+                ),
+                onPressed: () {
+                  final auth = Provider.of<AuthProvider>(context, listen: false);
+                  if (!auth.isLoggedIn) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    );
+                    return;
+                  }
+                  wishlist.toggleWishlist(prod);
+                },
+              );
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         child: Column(

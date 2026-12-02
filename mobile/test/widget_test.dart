@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:ecommerce_app/main.dart';
 import 'package:ecommerce_app/providers/auth_provider.dart';
 import 'package:ecommerce_app/providers/cart_provider.dart';
+import 'package:ecommerce_app/providers/wishlist_provider.dart';
 
 void main() {
   testWidgets('LumosStoreApp renders search bar smoke test', (WidgetTester tester) async {
@@ -21,6 +22,11 @@ void main() {
         providers: [
           ChangeNotifierProvider(create: (_) => CartProvider()),
           ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProxyProvider<AuthProvider, WishlistProvider>(
+            create: (_) => WishlistProvider(),
+            update: (_, auth, wishlist) =>
+                (wishlist ?? WishlistProvider())..syncWithAuth(auth.token),
+          ),
         ],
         child: const LumosStoreApp(),
       ),

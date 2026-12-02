@@ -1,9 +1,10 @@
 // src/context/WishlistContext.tsx
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { useAuth } from "@/context/AuthContext";
 
-interface WishlistItem {
+export interface WishlistItem {
   _id: string;
   name: string;
   price: number;
@@ -11,48 +12,111 @@ interface WishlistItem {
   image: string;
 }
 
+interface ApiProduct {
+  _id: string;
+  name: string;
+  price: number;
+  discountPrice?: number;
+  images?: string[];
+  image?: string;
+}
+
 interface WishlistContextType {
   wishlistItems: WishlistItem[];
-  toggleWishlist: (item: WishlistItem) => void;
+  loading: boolean;
+  toggleWishlist: (item: WishlistItem) => Promise<void>;
+  refreshWishlist: () => Promise<void>;
   isInWishlist: (id: string) => boolean;
   wishlistCount: number;
 }
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
 
+function mapProductsToWishlistItems(products: ApiProduct[]): WishlistItem[] {
+  return products.map((p) => ({
+    _id: p._id,
+    name: p.name,
+    price: p.price,
+    discountPrice: p.discountPrice,
+    image: p.images?.[0] || p.image || "",
+  }));
+}
+
 export function WishlistProvider({ children }: { children: React.ReactNode }) {
+  const { user, loading: authLoading } = useAuth();
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const loadWishlist = async () => {
-      const savedWishlist = localStorage.getItem("wishlist");
-      if (savedWishlist) setWishlistItems(JSON.parse(savedWishlist));
-    };
-    loadWishlist();
-  }, []);
-
-  useEffect(() => {
-    if (wishlistItems.length > 0) {
-      localStorage.setItem("wishlist", JSON.stringify(wishlistItems));
-    } else {
-      localStorage.removeItem("wishlist");
+  const refreshWishlist = useCallback(async () => {
+    if (!user) {
+      setWishlistItems([]);
+      return;
     }
-  }, [wishlistItems]);
 
-  const toggleWishlist = (item: WishlistItem) => {
-    setWishlistItems((prev) => {
-      const exists = prev.find((i) => i._id === item._id);
-      if (exists) {
-        return prev.filter((i) => i._id !== item._id); // Removes if already present
+    setLoading(true);
+    try {
+      const res = await fetch("/api/user/wishlist", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setWishlistItems(mapProductsToWishlistItems(data.wishlist || []));
       }
-      return [...prev, item]; // Or add
+    } catch (err) {
+      console.error("Failed to fetch wishlist", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      refreshWishlist();
+    }
+  }, [authLoading, refreshWishlist]);
+
+  const toggleWishlist = async (item: WishlistItem) => {
+    if (!user) {
+      window.location.href = "/login";
+      return;
+    }
+
+    // Optimistic update
+    setWishlistItems((prev) => {
+      const exists = prev.some((i) => i._id === item._id);
+      if (exists) {
+        return prev.filter((i) => i._id !== item._id);
+      }
+      return [item, ...prev];
     });
+
+    try {
+      const res = await fetch("/api/user/wishlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: item._id }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setWishlistItems(mapProductsToWishlistItems(data.wishlist || []));
+      }
+    } catch (err) {
+      console.error("Failed to update wishlist", err);
+      await refreshWishlist();
+    }
   };
 
   const isInWishlist = (id: string) => wishlistItems.some((i) => i._id === id);
 
   return (
-    <WishlistContext.Provider value={{ wishlistItems, toggleWishlist, isInWishlist, wishlistCount: wishlistItems.length }}>
+    <WishlistContext.Provider
+      value={{
+        wishlistItems,
+        loading,
+        toggleWishlist,
+        refreshWishlist,
+        isInWishlist,
+        wishlistCount: wishlistItems.length,
+      }}
+    >
       {children}
     </WishlistContext.Provider>
   );

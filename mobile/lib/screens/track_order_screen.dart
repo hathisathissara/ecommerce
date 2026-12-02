@@ -3,7 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../services/api_service.dart';
 
 class TrackOrderScreen extends StatefulWidget {
-  const TrackOrderScreen({super.key});
+  final String? initialOrderId;
+  final bool showAppBar;
+
+  const TrackOrderScreen({
+    super.key,
+    this.initialOrderId,
+    this.showAppBar = false,
+  });
 
   @override
   State<TrackOrderScreen> createState() => _TrackOrderScreenState();
@@ -14,6 +21,15 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   Map<String, dynamic>? _order;
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialOrderId != null && widget.initialOrderId!.trim().isNotEmpty) {
+      _orderIdController.text = widget.initialOrderId!.trim();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _trackOrder());
+    }
+  }
 
   Future<void> _trackOrder() async {
     final id = _orderIdController.text.trim();
@@ -53,7 +69,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     final String status = _order?['status'] ?? '';
     final int currentStep = _getStep(status);
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,6 +196,22 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         ],
       ),
     );
+
+    if (widget.showAppBar) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'TRACK ORDER',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+          ),
+          centerTitle: true,
+        ),
+        body: content,
+      );
+    }
+
+    return content;
   }
 
   Widget _buildTimelineStep(int stepNum, String title, String subtitle, bool isActive, {bool isLast = false}) {
