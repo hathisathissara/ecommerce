@@ -7,16 +7,23 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'package:ecommerce_app/main.dart';
+import 'package:ecommerce_app/providers/cart_provider.dart';
 
 void main() {
-  testWidgets('LumosStoreApp renders store header smoke test', (WidgetTester tester) async {
+  testWidgets('LumosStoreApp renders search bar smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
-    await tester.pumpWidget(const LumosStoreApp());
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => CartProvider(),
+        child: const LumosStoreApp(),
+      ),
+    );
 
-    // Verify the app bar title and shopping bag action are displayed.
-    expect(find.text('THE LUMOS STORE'), findsOneWidget);
+    // Verify the search bar and shopping bag action are displayed.
+    expect(find.byIcon(Icons.search), findsOneWidget);
     expect(find.byIcon(Icons.shopping_bag_outlined), findsOneWidget);
   });
 }

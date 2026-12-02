@@ -9,6 +9,7 @@ const orderSchema = new Schema(
       phone: { type: String, required: true },
       address: { type: String, required: true },
     },
+    user: { type: Schema.Types.ObjectId, ref: "User", default: null },
     items: [
       {
         _id: { type: String, required: true },
@@ -17,13 +18,13 @@ const orderSchema = new Schema(
         discountPrice: { type: Number },
         quantity: { type: Number, required: true },
         image: { type: String },
-        description: { type: String }, 
+        description: { type: String },
       },
     ],
     totalAmount: { type: Number, required: true },
-     shippingFee: { type: Number, default: 0 },
-    couponCode: { type: String }, 
-    discountAmount: { type: Number, default: 0 }, 
+    shippingFee: { type: Number, default: 0 },
+    couponCode: { type: String },
+    discountAmount: { type: Number, default: 0 },
     paymentMethod: { type: String, enum: ["COD", "BankTransfer"], required: true },
     bankSlip: { type: String }, // Cloudinary Image URL (Bank Transfer only)
     status: { type: String, enum: ["Pending", "Processing", "Shipped", "Cancelled"], default: "Pending" },

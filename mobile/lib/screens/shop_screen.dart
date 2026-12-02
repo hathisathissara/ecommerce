@@ -6,8 +6,9 @@ import 'product_detail_screen.dart';
 
 class ShopScreen extends StatefulWidget {
   final String? initialCategory;
+  final String? initialSearchQuery;
 
-  const ShopScreen({super.key, this.initialCategory});
+  const ShopScreen({super.key, this.initialCategory, this.initialSearchQuery});
 
   @override
   State<ShopScreen> createState() => _ShopScreenState();
@@ -18,12 +19,15 @@ class _ShopScreenState extends State<ShopScreen> {
   List<dynamic> _categories = [];
   bool _loading = true;
 
+  late final TextEditingController _searchController;
   String _searchQuery = '';
   String _selectedCategory = 'All';
 
   @override
   void initState() {
     super.initState();
+    _searchQuery = widget.initialSearchQuery ?? '';
+    _searchController = TextEditingController(text: _searchQuery);
     if (widget.initialCategory != null) {
       _selectedCategory = widget.initialCategory!;
     }
@@ -33,11 +37,23 @@ class _ShopScreenState extends State<ShopScreen> {
   @override
   void didUpdateWidget(covariant ShopScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCategory != null && widget.initialCategory != oldWidget.initialCategory) {
+    if (widget.initialCategory != oldWidget.initialCategory) {
       setState(() {
-        _selectedCategory = widget.initialCategory!;
+        _selectedCategory = widget.initialCategory ?? 'All';
       });
     }
+    if (widget.initialSearchQuery != oldWidget.initialSearchQuery) {
+      setState(() {
+        _searchQuery = widget.initialSearchQuery ?? '';
+        _searchController.text = _searchQuery;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadShopData() async {
@@ -96,10 +112,20 @@ class _ShopScreenState extends State<ShopScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: TextField(
+            controller: _searchController,
             onChanged: (val) => setState(() => _searchQuery = val),
             decoration: InputDecoration(
               hintText: 'Search perfumes, cosmetics...',
               prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
               filled: true,
               fillColor: Colors.grey[100],
               contentPadding: const EdgeInsets.symmetric(vertical: 0),

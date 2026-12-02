@@ -19,7 +19,7 @@ class ApiService {
 
   // Fetch all products with populated category and brand
   static Future<List<dynamic>> fetchAllProducts() async {
-    var response = await http.get(Uri.parse('$baseUrl/admin/products'));
+    var response = await http.get(Uri.parse('$baseUrl/admin/products?limit=1000'));
     if (response.statusCode != 200) {
       response = await http.get(Uri.parse('$baseUrl/products'));
     }
@@ -27,6 +27,9 @@ class ApiService {
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       if (decoded is List) return decoded;
+      if (decoded is Map && decoded['products'] is List) {
+        return decoded['products'] as List<dynamic>;
+      }
       return [];
     } else {
       throw Exception('Failed to load products');
@@ -143,6 +146,79 @@ class ApiService {
       return data;
     } else {
       throw Exception(data['error'] ?? 'Order not found');
+    }
+  }
+
+  // Search products and categories (matches website SearchOverlay)
+  static Future<Map<String, dynamic>> searchProducts(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return {'products': [], 'categories': []};
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/products/search?q=${Uri.encodeQueryComponent(trimmed)}'),
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Search failed');
+    }
+  }
+
+  // Customer Email/Password Login
+  static Future<Map<String, dynamic>> loginCustomer({
+    required String email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/mobile/auth/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Login failed');
+    }
+  }
+
+  // Customer Email/Password Registration
+  static Future<Map<String, dynamic>> registerCustomer({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'name': name, 'email': email, 'password': password}),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 201) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Registration failed');
+    }
+  }
+
+  // Verify Google ID Token with Next.js backend
+  static Future<Map<String, dynamic>> loginWithGoogle(String idToken) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/mobile/auth/social'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'provider': 'google', 'idToken': idToken}),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Google Sign-In failed');
     }
   }
 }

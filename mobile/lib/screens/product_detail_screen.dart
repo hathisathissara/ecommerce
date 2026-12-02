@@ -65,16 +65,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
     // Determine dynamic price and stock
     final double currentPrice = activeVariant != null
-        ? (activeVariant['price'] as num).toDouble()
-        : (prod['price'] as num).toDouble();
+        ? (activeVariant['price'] as num?)?.toDouble() ?? 0
+        : (prod['price'] as num?)?.toDouble() ?? 0;
 
     final double? currentDiscountPrice = activeVariant != null
         ? (activeVariant['discountPrice'] != null ? (activeVariant['discountPrice'] as num).toDouble() : null)
         : (prod['discountPrice'] != null ? (prod['discountPrice'] as num).toDouble() : null);
 
     final int currentStock = activeVariant != null
-        ? (activeVariant['stock'] as num).toInt()
-        : (prod['stock'] as num).toInt();
+        ? (activeVariant['stock'] as num?)?.toInt() ?? 1
+        : (prod['stock'] as num?)?.toInt() ?? 1;
 
     return Scaffold(
       appBar: AppBar(

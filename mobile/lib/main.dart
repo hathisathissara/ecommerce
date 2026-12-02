@@ -1,4 +1,6 @@
 // lib/main.dart
+import 'providers/auth_provider.dart';
+import 'screens/login_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -7,12 +9,16 @@ import 'providers/cart_provider.dart';
 import 'screens/product_detail_screen.dart';
 import 'screens/cart_screen.dart';
 import 'screens/shop_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/track_order_screen.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => CartProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => CartProvider()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+      ],
       child: const LumosStoreApp(),
     ),
   );
@@ -50,30 +56,191 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
   String? _selectedShopCategory;
+  String? _searchQuery;
 
   void _navigateToShopCategory(String categoryName) {
     setState(() {
       _selectedShopCategory = categoryName;
+      _searchQuery = null;
       _currentIndex = 1; // Switch to Shop tab
     });
+  }
+
+  void _navigateToShopSearch(String query) {
+    setState(() {
+      _searchQuery = query;
+      _selectedShopCategory = 'All';
+      _currentIndex = 1; // Switch to Shop tab
+    });
+  }
+
+  void _openSearchOverlay() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SearchScreen(
+          onCategorySelected: _navigateToShopCategory,
+          onSearchSubmitted: _navigateToShopSearch,
+        ),
+      ),
+    );
+  }
+
+  // Show bottom sheet with user profile and logout option
+  void _showUserAccountSheet(BuildContext context, AuthProvider auth) {
+    final user = auth.user!;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: Colors.black,
+                backgroundImage: (user['image'] != null && user['image'].toString().isNotEmpty)
+                    ? CachedNetworkImageProvider(user['image'])
+                    : null,
+                child: (user['image'] == null || user['image'].toString().isEmpty)
+                    ? Text(
+                        (user['name'] ?? 'U')[0].toUpperCase(),
+                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                user['name'] ?? 'Customer',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                user['email'] ?? '',
+                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red[50],
+                    foregroundColor: Colors.red,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('LOGOUT', style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () {
+                    auth.logout();
+                    Navigator.pop(context);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
       HomeScreen(onCategoryTap: _navigateToShopCategory),
-      ShopScreen(initialCategory: _selectedShopCategory),
+      ShopScreen(
+        initialCategory: _selectedShopCategory,
+        initialSearchQuery: _searchQuery,
+      ),
       const TrackOrderScreen(),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'THE LUMOS STORE',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 18),
-        ),
-        centerTitle: true,
+        titleSpacing: _currentIndex == 1 ? NavigationToolbar.kMiddleSpacing : 16,
+        centerTitle: _currentIndex == 1,
+        title: _currentIndex == 1
+            ? const Text(
+                'SHOP',
+                style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 17),
+              )
+            : GestureDetector(
+                onTap: _openSearchOverlay,
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search, size: 19, color: Colors.grey[600]),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Search products, categories...',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey[500],
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
         actions: [
+          // 👤 User Account / Login Button
+          Consumer<AuthProvider>(
+            builder: (context, auth, _) {
+              if (!auth.isLoggedIn) {
+                return IconButton(
+                  icon: const Icon(Icons.person_outline),
+                  tooltip: 'Sign In',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    );
+                  },
+                );
+              }
+
+              final user = auth.user!;
+              final String? imageUrl = user['image'];
+
+              return Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: GestureDetector(
+                  onTap: () => _showUserAccountSheet(context, auth),
+                  child: CircleAvatar(
+                    radius: 14,
+                    backgroundColor: Colors.black,
+                    backgroundImage: (imageUrl != null && imageUrl.isNotEmpty)
+                        ? CachedNetworkImageProvider(imageUrl)
+                        : null,
+                    child: (imageUrl == null || imageUrl.isEmpty)
+                        ? Text(
+                            (user['name'] ?? 'U')[0].toUpperCase(),
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                          )
+                        : null,
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // 🛍️ Cart Button with Dynamic Badge
           Consumer<CartProvider>(
             builder: (context, cart, child) {
               return Stack(
@@ -116,7 +283,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         currentIndex: _currentIndex,
         onTap: (index) {
           setState(() {
-            if (index != 1) _selectedShopCategory = null;
+            if (index != 1) {
+              _selectedShopCategory = null;
+              _searchQuery = null;
+            }
             _currentIndex = index;
           });
         },
@@ -158,7 +328,24 @@ class _HomeScreenState extends State<HomeScreen> {
       future: _homeData,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: Colors.black));
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 110,
+                    height: 110,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const CircularProgressIndicator(color: Colors.black),
+              ],
+            ),
+          );
         } else if (snapshot.hasError) {
           return Center(child: Text('Error: ${snapshot.error}'));
         } else if (!snapshot.hasData) {
