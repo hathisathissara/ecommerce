@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
 import '../services/api_service.dart';
 import 'order_success_screen.dart';
+import 'profile_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -38,6 +40,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void initState() {
     super.initState();
     _loadSettings();
+
+    // ⚡ Auto-fill shipping details from user profile if logged in ⚡
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoggedIn && auth.user != null) {
+      final user = auth.user!;
+      _nameController.text = user['name'] ?? '';
+      _emailController.text = user['email'] ?? '';
+      _phoneController.text = user['phone'] ?? '';
+      _addressController.text = user['address'] ?? '';
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -180,7 +192,46 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. Shipping Information
-              const Text('SHIPPING INFORMATION', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('SHIPPING INFORMATION', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  if (Provider.of<AuthProvider>(context).isLoggedIn)
+                    GestureDetector(
+                      onTap: () async {
+                        final auth = Provider.of<AuthProvider>(context, listen: false);
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                        );
+                        if (!mounted) return;
+                        if (auth.user != null) {
+                          setState(() {
+                            _nameController.text = auth.user!['name'] ?? _nameController.text;
+                            _emailController.text = auth.user!['email'] ?? _emailController.text;
+                            _phoneController.text = auth.user!['phone'] ?? _phoneController.text;
+                            _addressController.text = auth.user!['address'] ?? _addressController.text;
+                          });
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.green[50],
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '✓ Auto-filled • Edit',
+                          style: TextStyle(
+                            color: Colors.green[800],
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 14),
               _buildTextField(_nameController, 'Full Name *', Icons.person_outline),
               const SizedBox(height: 12),

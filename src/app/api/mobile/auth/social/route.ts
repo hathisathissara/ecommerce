@@ -13,7 +13,6 @@ export async function POST(req: Request) {
     let name = "";
     let image = "";
 
-    // 1. Verify Google Token
     if (provider === "google") {
       if (!idToken) {
         return NextResponse.json({ error: "Google ID token is required" }, { status: 400 });
@@ -26,9 +25,7 @@ export async function POST(req: Request) {
       email = googleData.email;
       name = googleData.name || email.split("@")[0];
       image = googleData.picture || "";
-    } 
-    // 2. Verify Facebook Token
-    else if (provider === "facebook") {
+    } else if (provider === "facebook") {
       if (!accessToken) {
         return NextResponse.json({ error: "Facebook access token is required" }, { status: 400 });
       }
@@ -50,7 +47,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Could not retrieve email from provider" }, { status: 400 });
     }
 
-    // Find existing user or create a new customer account
     let user = await User.findOne({ email: email.toLowerCase().trim() });
     if (!user) {
       user = await User.create({
@@ -61,7 +57,6 @@ export async function POST(req: Request) {
       });
     }
 
-    // Issue JWT token for the mobile app
     const token = jwt.sign(
       { id: user._id, email: user.email, role: "customer" },
       process.env.JWT_SECRET!,
@@ -74,7 +69,9 @@ export async function POST(req: Request) {
         _id: user._id,
         name: user.name,
         email: user.email,
-        image: user.image,
+        phone: user.phone || "",
+        address: user.address || "",
+        image: user.image || "",
       },
     }, { status: 200 });
   } catch (error) {

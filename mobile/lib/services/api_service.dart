@@ -221,4 +221,50 @@ class ApiService {
       throw Exception(data['error'] ?? 'Google Sign-In failed');
     }
   }
+
+  // Fetch current logged-in user profile from database
+  static Future<Map<String, dynamic>?> fetchProfile(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic> && data['user'] is Map<String, dynamic>) {
+        return data['user'] as Map<String, dynamic>;
+      }
+    }
+    return null;
+  }
+
+  // Update customer profile (Name, Phone, Address)
+  static Future<Map<String, dynamic>> updateProfile({
+    required String token,
+    required String name,
+    required String phone,
+    required String address,
+  }) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/auth/profile'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'name': name,
+        'phone': phone,
+        'address': address,
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Failed to update profile');
+    }
+  }
 }

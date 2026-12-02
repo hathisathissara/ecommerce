@@ -5,8 +5,10 @@ const userSchema = new Schema(
   {
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    password: { type: String }, // Optional for Google/Facebook OAuth users
+    password: { type: String },
     image: { type: String, default: "" },
+    phone: { type: String, default: "" }, // Customer phone number
+    address: { type: String, default: "" }, // Customer default delivery address
     provider: {
       type: String,
       enum: ["credentials", "google", "facebook"],
@@ -16,6 +18,10 @@ const userSchema = new Schema(
   },
   { timestamps: true }
 );
+
+if (models.User && (!models.User.schema.path("phone") || !models.User.schema.path("address"))) {
+  delete models.User;
+}
 
 const User = models.User || mongoose.model("User", userSchema);
 export default User;

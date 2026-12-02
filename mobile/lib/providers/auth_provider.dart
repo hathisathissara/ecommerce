@@ -37,6 +37,21 @@ class AuthProvider with ChangeNotifier {
       _token = savedToken;
       _user = jsonDecode(savedUser);
       notifyListeners();
+      // Sync latest profile fields (phone, address, etc.) from database
+      await refreshUser();
+    }
+  }
+
+  // Refresh user profile from backend database
+  Future<void> refreshUser() async {
+    if (_token == null) return;
+    try {
+      final freshUser = await ApiService.fetchProfile(_token!);
+      if (freshUser != null) {
+        await _saveSession(_token!, freshUser);
+      }
+    } catch (_) {
+      // Keep cached session if offline
     }
   }
 
@@ -101,6 +116,30 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+// Update user profile details in state and local storage
+  Future<void> updateProfile({
+    required String name,
+    required String phone,
+    required String address,
+  }) async {
+    if (_token == null) return;
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await ApiService.updateProfile(
+        token: _token!,
+        name: name,
+        phone: phone,
+        address: address,
+      );
+      final updatedUser = res['user'];
+      await _saveSession(_token!, updatedUser);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+  
   // Logout
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
@@ -113,4 +152,5 @@ class AuthProvider with ChangeNotifier {
     _user = null;
     notifyListeners();
   }
+
 }

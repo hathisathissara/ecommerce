@@ -3,10 +3,13 @@
 
 import { useState, useEffect } from "react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function CheckoutPage() {
   const { cartItems, cartTotal, clearCart } = useCart();
+  const { user } = useAuth();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
 
@@ -51,6 +54,16 @@ export default function CheckoutPage() {
     };
     fetchDbSettings();
   }, []);
+
+  // Auto-fill shipping details from logged-in user's profile
+  useEffect(() => {
+    if (user) {
+      setName((prev) => prev || user.name || "");
+      setEmail((prev) => prev || user.email || "");
+      setPhone((prev) => prev || user.phone || "");
+      setAddress((prev) => prev || user.address || "");
+    }
+  }, [user]);
 
   if (!mounted) return <p className="text-center py-20">Loading Checkout...</p>;
   if (cartItems.length === 0) {
@@ -182,7 +195,17 @@ export default function CheckoutPage() {
         
         {/* Left Side (col-span-7): Shipping & Payment Details */}
         <div className="lg:col-span-7 space-y-6">
-          <h2 className="text-xl font-bold text-gray-900 border-b pb-2">Shipping Information</h2>
+          <div className="flex items-center justify-between border-b pb-2">
+            <h2 className="text-xl font-bold text-gray-900">Shipping Information</h2>
+            {user && (
+              <Link
+                href="/profile"
+                className="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-1 rounded-full hover:bg-green-100 transition"
+              >
+                ✓ Auto-filled • Edit Profile
+              </Link>
+            )}
+          </div>
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-semibold mb-1">Full Name *</label>

@@ -6,6 +6,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'services/api_service.dart';
 import 'providers/cart_provider.dart';
+import 'widgets/product_card.dart';
+import 'screens/profile_screen.dart';
 import 'screens/product_detail_screen.dart';
 import 'screens/cart_screen.dart';
 import 'screens/shop_screen.dart';
@@ -74,6 +76,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
   }
 
+  void _navigateToShop() {
+    setState(() {
+      _selectedShopCategory = 'All';
+      _searchQuery = null;
+      _currentIndex = 1;
+    });
+  }
+
+  void _navigateToTrack() {
+    setState(() {
+      _selectedShopCategory = null;
+      _searchQuery = null;
+      _currentIndex = 2;
+    });
+  }
+
   void _openSearchOverlay() {
     Navigator.push(
       context,
@@ -124,6 +142,26 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 style: TextStyle(color: Colors.grey[600], fontSize: 12),
               ),
               const SizedBox(height: 24),
+              // 👤 My Profile Button
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.person_outline, size: 18),
+                  label: const Text('MY PROFILE & ADDRESS', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black)),
+                  onPressed: () {
+                    Navigator.pop(context); // Close bottom sheet
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -152,7 +190,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
-      HomeScreen(onCategoryTap: _navigateToShopCategory),
+      HomeScreen(
+        onCategoryTap: _navigateToShopCategory,
+        onSearchTap: _navigateToShopSearch,
+        onShopTap: _navigateToShop,
+        onTrackTap: _navigateToTrack,
+      ),
       ShopScreen(
         initialCategory: _selectedShopCategory,
         initialSearchQuery: _searchQuery,
@@ -306,8 +349,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
 class HomeScreen extends StatefulWidget {
   final Function(String) onCategoryTap;
+  final Function(String) onSearchTap;
+  final VoidCallback onShopTap;
+  final VoidCallback onTrackTap;
 
-  const HomeScreen({super.key, required this.onCategoryTap});
+  const HomeScreen({
+    super.key,
+    required this.onCategoryTap,
+    required this.onSearchTap,
+    required this.onShopTap,
+    required this.onTrackTap,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -315,11 +367,85 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<Map<String, dynamic>> _homeData;
+  int _currentBannerIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _homeData = ApiService.fetchHomeData();
+  }
+
+  void _handleBannerTap(
+    Map<String, dynamic> banner,
+    List categories,
+    List allHomeProducts,
+  ) {
+    final String rawLink = (banner['link'] ?? '').toString().trim();
+    if (rawLink.isEmpty) return;
+
+    final Uri? uri = Uri.tryParse(rawLink);
+    if (uri == null) return;
+
+    final String path = uri.path.toLowerCase();
+    final String? catParam = uri.queryParameters['category'];
+    final String? searchParam = uri.queryParameters['search'];
+
+    if (catParam != null && catParam.isNotEmpty) {
+      String matchedCategory = catParam;
+      for (final c in categories) {
+        if (c is Map) {
+          final name = (c['name'] ?? '').toString();
+          final slug = (c['slug'] ?? '').toString();
+          if (name.toLowerCase() == catParam.toLowerCase() ||
+              slug.toLowerCase() == catParam.toLowerCase()) {
+            matchedCategory = name;
+            break;
+          }
+        }
+      }
+      widget.onCategoryTap(matchedCategory);
+      return;
+    }
+
+    if (searchParam != null && searchParam.isNotEmpty) {
+      widget.onSearchTap(searchParam);
+      return;
+    }
+
+    if (path.startsWith('/products/')) {
+      final String slugOrId = path.replaceFirst('/products/', '').split('/').first;
+      for (final p in allHomeProducts) {
+        if (p is Map<String, dynamic> &&
+            (p['slug']?.toString().toLowerCase() == slugOrId ||
+                p['_id']?.toString().toLowerCase() == slugOrId)) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => ProductDetailScreen(product: p)),
+          );
+          return;
+        }
+      }
+      widget.onSearchTap(slugOrId.replaceAll('-', ' '));
+      return;
+    }
+
+    if (path == '/products' || path == '/shop') {
+      widget.onShopTap();
+      return;
+    }
+
+    if (path.contains('track')) {
+      widget.onTrackTap();
+      return;
+    }
+
+    if (path.contains('cart')) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CartScreen()),
+      );
+      return;
+    }
   }
 
   @override
@@ -369,20 +495,57 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Hero Banner Slider
+            // 1. Hero Banner Slider with Link & Bottom-Right Counter
                 if (banners.isNotEmpty)
                   SizedBox(
                     height: 220,
-                    child: PageView.builder(
-                      itemCount: banners.length,
-                      itemBuilder: (context, index) {
-                        final banner = banners[index];
-                        return CachedNetworkImage(
-                          imageUrl: banner['image'],
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(color: Colors.grey[100]),
-                        );
-                      },
+                    child: Stack(
+                      children: [
+                        PageView.builder(
+                          itemCount: banners.length,
+                          onPageChanged: (index) {
+                            setState(() => _currentBannerIndex = index);
+                          },
+                          itemBuilder: (context, index) {
+                            final banner = banners[index];
+                            return GestureDetector(
+                              onTap: () => _handleBannerTap(
+                                banner,
+                                categories,
+                                [...flashOffers, ...bestSellers, ...newArrivals],
+                              ),
+                              child: CachedNetworkImage(
+                                imageUrl: banner['image'],
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                placeholder: (context, url) =>
+                                    Container(color: Colors.grey[100]),
+                              ),
+                            );
+                          },
+                        ),
+                        Positioned(
+                          bottom: 12,
+                          right: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${(_currentBannerIndex < banners.length ? _currentBannerIndex : 0) + 1} / ${banners.length}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -459,12 +622,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    childAspectRatio: 0.72,
+                    childAspectRatio: 0.66,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
                   itemCount: newArrivals.length,
-                  itemBuilder: (context, index) => _buildProductCard(newArrivals[index]),
+                  itemBuilder: (context, index) => ProductCard(product: newArrivals[index]),
                 ),
                 const SizedBox(height: 40),
               ],
@@ -477,73 +640,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHorizontalProductList(List items) {
     return SizedBox(
-      height: 230,
+      height: 255,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: items.length,
         itemBuilder: (context, index) {
           return Container(
-            width: 155,
+            width: 165,
             margin: const EdgeInsets.only(right: 12),
-            child: _buildProductCard(items[index]),
+            child: ProductCard(product: items[index]),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildProductCard(Map<String, dynamic> prod) {
-    final price = prod['discountPrice'] ?? prod['price'];
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => ProductDetailScreen(product: prod)),
-        );
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade200),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: CachedNetworkImage(
-                imageUrl: prod['images'][0],
-                width: double.infinity,
-                fit: BoxFit.cover,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    prod['category']?['name']?.toUpperCase() ?? 'STORE',
-                    style: TextStyle(fontSize: 9, color: Colors.grey[500], fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    prod['name'],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'LKR $price',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

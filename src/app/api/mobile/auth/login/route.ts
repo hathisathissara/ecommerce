@@ -19,7 +19,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    // If user registered via Google/Facebook and has no password
     if (!user.password) {
       return NextResponse.json(
         { error: `This account uses ${user.provider} login. Please sign in with ${user.provider}.` },
@@ -44,7 +43,9 @@ export async function POST(req: Request) {
         _id: user._id,
         name: user.name,
         email: user.email,
-        image: user.image,
+        phone: user.phone || "",
+        address: user.address || "",
+        image: user.image || "",
       },
     }, { status: 200 });
   } catch (error) {

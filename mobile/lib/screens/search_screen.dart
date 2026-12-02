@@ -217,8 +217,12 @@ class _SearchScreenState extends State<SearchScreen> {
                           const SizedBox(height: 10),
                           ..._products.map((prod) {
                             final List images = (prod['images'] is List) ? prod['images'] : [];
-                            final price = prod['discountPrice'] ?? prod['price'];
-                            final hasDiscount = prod['discountPrice'] != null;
+                            final bool hasDiscount =
+                                prod['discountPrice'] is num && (prod['discountPrice'] as num) > 0;
+                            final num price = hasDiscount
+                                ? prod['discountPrice']
+                                : (prod['price'] as num? ?? 0);
+                            final num originalPrice = prod['price'] as num? ?? 0;
 
                             return ListTile(
                               contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -242,7 +246,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               subtitle: Row(
                                 children: [
                                   Text(
-                                    'LKR $price',
+                                    'LKR ${price.toStringAsFixed(0)}',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13,
@@ -252,7 +256,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   if (hasDiscount) ...[
                                     const SizedBox(width: 8),
                                     Text(
-                                      'LKR ${prod['price']}',
+                                      'LKR ${originalPrice.toStringAsFixed(0)}',
                                       style: TextStyle(
                                         fontSize: 11,
                                         color: Colors.grey[400],

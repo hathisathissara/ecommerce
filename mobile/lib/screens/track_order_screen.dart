@@ -167,7 +167,10 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('Total Bill', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                      Text('LKR ${_order!['totalAmount']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                      Text(
+                        'LKR ${(_order!['totalAmount'] as num? ?? 0).toStringAsFixed(0)}',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                      ),
                     ],
                   ),
                 ],

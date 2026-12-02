@@ -1,6 +1,6 @@
 // src/app/api/auth/me/route.ts
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import jwt from "jsonwebtoken";
 import connectDB from "@/lib/db";
 import User from "@/models/User";
@@ -8,7 +8,15 @@ import User from "@/models/User";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get("customer_token")?.value;
+    let token = cookieStore.get("customer_token")?.value;
+
+    if (!token) {
+      const headerStore = await headers();
+      const authHeader = headerStore.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        token = authHeader.substring(7);
+      }
+    }
 
     if (!token) {
       return NextResponse.json({ user: null }, { status: 200 });

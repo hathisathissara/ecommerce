@@ -10,14 +10,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:ecommerce_app/main.dart';
+import 'package:ecommerce_app/providers/auth_provider.dart';
 import 'package:ecommerce_app/providers/cart_provider.dart';
 
 void main() {
   testWidgets('LumosStoreApp renders search bar smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => CartProvider(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => CartProvider()),
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ],
         child: const LumosStoreApp(),
       ),
     );

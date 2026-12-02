@@ -54,6 +54,13 @@ export default function UserMenu() {
             <p className="text-[10px] text-gray-400 truncate">{user.email}</p>
           </div>
           <Link
+            href="/profile"
+            onClick={() => setOpen(false)}
+            className="block px-3 py-2 rounded-xl hover:bg-gray-50 font-semibold text-gray-700"
+          >
+            👤 My Profile
+          </Link>
+          <Link
             href="/my-orders"
             onClick={() => setOpen(false)}
             className="block px-3 py-2 rounded-xl hover:bg-gray-50 font-semibold text-gray-700"

@@ -1,8 +1,7 @@
 // lib/screens/shop_screen.dart
 import 'package:material_ui/material_ui.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../services/api_service.dart';
-import 'product_detail_screen.dart';
+import '../widgets/product_card.dart';
 
 class ShopScreen extends StatefulWidget {
   final String? initialCategory;
@@ -203,71 +202,16 @@ class _ShopScreenState extends State<ShopScreen> {
                         padding: const EdgeInsets.all(16),
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          childAspectRatio: 0.72,
+                          childAspectRatio: 0.66,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
                         ),
                         itemCount: displayedProducts.length,
                         itemBuilder: (context, index) {
                           final prod = displayedProducts[index];
-                          final price = prod['discountPrice'] ?? prod['price'];
-                          final List images = (prod['images'] is List) ? prod['images'] : [];
-                          final String catName = _getCategoryName(prod);
-
-                          return GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ProductDetailScreen(product: prod),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                border: Border.all(color: Colors.grey.shade200),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: images.isNotEmpty
-                                        ? CachedNetworkImage(
-                                            imageUrl: images[0],
-                                            width: double.infinity,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : Container(color: Colors.grey[100]),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(10),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          catName.isNotEmpty ? catName.toUpperCase() : 'STORE',
-                                          style: TextStyle(fontSize: 9, color: Colors.grey[500], fontWeight: FontWeight.bold),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          prod['name'] ?? '',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          'LKR $price',
-                                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          return ProductCard(
+                            product: prod,
+                            categoryOverride: _getCategoryName(prod),
                           );
                         },
                       ),
