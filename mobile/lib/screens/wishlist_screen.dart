@@ -6,10 +6,27 @@ import '../providers/wishlist_provider.dart';
 import '../widgets/product_card.dart';
 import 'login_screen.dart';
 
-class WishlistScreen extends StatelessWidget {
+class WishlistScreen extends StatefulWidget {
   final VoidCallback? onExploreShop;
 
   const WishlistScreen({super.key, this.onExploreShop});
+
+  @override
+  State<WishlistScreen> createState() => _WishlistScreenState();
+}
+
+class _WishlistScreenState extends State<WishlistScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      if (auth.isLoggedIn) {
+        Provider.of<WishlistProvider>(context, listen: false).refreshWishlist();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +118,7 @@ class WishlistScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: Colors.grey[500]),
                   ),
-                  if (onExploreShop != null) ...[
+                  if (widget.onExploreShop != null) ...[
                     const SizedBox(height: 24),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
@@ -110,7 +127,7 @@ class WishlistScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      onPressed: onExploreShop,
+                      onPressed: widget.onExploreShop,
                       child: const Text(
                         'EXPLORE SHOP',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1),

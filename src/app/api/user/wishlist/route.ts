@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
-import User from "@/models/User";
+import Wishlist from "@/models/Wishlist";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
 import Brand from "@/models/Brand";
@@ -36,16 +36,14 @@ async function resolveUserId(): Promise<string | null> {
 }
 
 async function getPopulatedWishlist(userId: string) {
-  const user = await User.findById(userId)
-    .select("wishlist")
-    .populate({
-      path: "wishlist",
-      populate: [
-        { path: "category", select: "name" },
-        { path: "brand", select: "name" },
-      ],
-    });
-  return (user?.wishlist || []).filter(Boolean);
+  const doc = await Wishlist.findOne({ user: userId }).populate({
+    path: "products",
+    populate: [
+      { path: "category", select: "name" },
+      { path: "brand", select: "name" },
+    ],
+  });
+  return (doc?.products || []).filter(Boolean);
 }
 
 export async function GET() {
@@ -72,44 +70,30 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { productId, productIds } = body as {
-      productId?: string;
-      productIds?: string[];
-    };
+    const { productId } = body as { productId?: string };
+
+    if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
+      return NextResponse.json({ error: "Valid productId is required" }, { status: 400 });
+    }
 
     await connectDB();
-    const user = await User.findById(userId);
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
+    let doc = await Wishlist.findOne({ user: userId });
 
-    if (!Array.isArray(user.wishlist)) {
-      user.wishlist = [];
-    }
-
-    // Merge array of productIds (used when syncing local guest wishlist on login)
-    if (Array.isArray(productIds) && productIds.length > 0) {
-      const existingIds = new Set(
-        user.wishlist.map((id: mongoose.Types.ObjectId) => id.toString())
-      );
-      for (const id of productIds) {
-        if (mongoose.Types.ObjectId.isValid(id) && !existingIds.has(id)) {
-          user.wishlist.push(new mongoose.Types.ObjectId(id));
-          existingIds.add(id);
-        }
-      }
-      await user.save();
-    } else if (productId && mongoose.Types.ObjectId.isValid(productId)) {
-      // Toggle single productId
-      const idx = user.wishlist.findIndex(
+    if (!doc) {
+      doc = await Wishlist.create({
+        user: userId,
+        products: [new mongoose.Types.ObjectId(productId)],
+      });
+    } else {
+      const idx = doc.products.findIndex(
         (id: mongoose.Types.ObjectId) => id.toString() === productId
       );
       if (idx >= 0) {
-        user.wishlist.splice(idx, 1);
+        doc.products.splice(idx, 1);
       } else {
-        user.wishlist.unshift(new mongoose.Types.ObjectId(productId));
+        doc.products.unshift(new mongoose.Types.ObjectId(productId));
       }
-      await user.save();
+      await doc.save();
     }
 
     const wishlist = await getPopulatedWishlist(userId);
