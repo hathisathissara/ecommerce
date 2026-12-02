@@ -1,0 +1,2 @@
+# Exclude Flutter mobile app from Vercel uploads/deployments
+mobile/
