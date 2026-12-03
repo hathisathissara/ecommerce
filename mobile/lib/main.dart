@@ -139,7 +139,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         showAppBar: false,
         onExploreShop: _navigateToShop,
       ),
-      const MyOrdersScreen(showAppBar: false),
+      MyOrdersScreen(
+        showAppBar: false,
+        onContinueShopping: _navigateToShop,
+      ),
       const AccountScreen(),
     ];
 

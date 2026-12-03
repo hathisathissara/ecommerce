@@ -48,6 +48,7 @@ export default function CustomerOrdersPage() {
   const [orders, setOrders] = useState<OrderType[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"All" | OrderType["status"]>("All");
+  const [searchQuery, setSearchQuery] = useState("");
   const [cancelTarget, setCancelTarget] = useState<OrderType | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -78,9 +79,19 @@ export default function CustomerOrdersPage() {
   }, [user]);
 
   const filteredOrders = useMemo(() => {
-    if (statusFilter === "All") return orders;
-    return orders.filter((o) => o.status === statusFilter);
-  }, [orders, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter !== "All" && o.status !== statusFilter) return false;
+      if (!q) return true;
+      const matchesId =
+        o._id.toLowerCase().includes(q) ||
+        o._id.slice(-8).toLowerCase().includes(q);
+      const matchesItem = o.items.some((item) =>
+        item.name.toLowerCase().includes(q)
+      );
+      return matchesId || matchesItem;
+    });
+  }, [orders, statusFilter, searchQuery]);
 
   const stats = useMemo(() => {
     const active = orders.filter((o) => o.status === "Pending" || o.status === "Processing").length;
@@ -166,26 +177,50 @@ export default function CustomerOrdersPage() {
         </div>
       )}
 
-      {/* Status Filter Pills */}
+      {/* Search + Status Filter Pills */}
       {orders.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {STATUS_FILTERS.map((status) => {
-            const active = statusFilter === status;
-            return (
+        <div className="space-y-3">
+          <div className="relative">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by Order # or product name..."
+              className="w-full sm:max-w-md bg-white border border-gray-200 rounded-2xl px-4 py-2.5 text-xs font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-black transition"
+            />
+            {searchQuery && (
               <button
-                key={status}
                 type="button"
-                onClick={() => setStatusFilter(status)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-                  active
-                    ? "bg-black text-white"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
+                onClick={() => setSearchQuery("")}
+                className="sm:hidden absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gray-500"
               >
-                {status}
+                Clear
               </button>
-            );
-          })}
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {STATUS_FILTERS.map((status) => {
+              const active = statusFilter === status;
+              const count =
+                status === "All"
+                  ? orders.length
+                  : orders.filter((o) => o.status === status).length;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+                    active
+                      ? "bg-black text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {status} ({count})
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -205,20 +240,33 @@ export default function CustomerOrdersPage() {
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-3xl border border-gray-100 space-y-2">
-          <p className="text-sm font-bold text-gray-700">No {statusFilter} orders found</p>
+          <p className="text-sm font-bold text-gray-700">
+            {searchQuery.trim()
+              ? `No orders matching "${searchQuery.trim()}"`
+              : `No ${statusFilter} orders found`}
+          </p>
           <button
             type="button"
-            onClick={() => setStatusFilter("All")}
+            onClick={() => {
+              setStatusFilter("All");
+              setSearchQuery("");
+            }}
             className="text-xs font-bold text-black underline"
           >
-            Show all orders
+            Reset filters
           </button>
         </div>
       ) : (
         <div className="space-y-5">
           {filteredOrders.map((order) => {
-            const stepIndex =
-              order.status === "Pending" ? 1 : order.status === "Processing" ? 2 : order.status === "Shipped" ? 3 : 0;
+            const progressSteps: Array<OrderType["status"]> = [
+              "Pending",
+              "Confirmed",
+              "Processing",
+              "Shipped",
+              "Delivered",
+            ];
+            const stepIndex = progressSteps.indexOf(order.status) + 1;
 
             return (
               <div
@@ -258,19 +306,21 @@ export default function CustomerOrdersPage() {
                     >
                       {order.status}
                     </span>
-                    <Link
-                      href={`/track-order?id=${order._id}`}
-                      className="bg-black text-white px-4 py-1.5 rounded-xl font-bold text-[11px] hover:bg-gray-800 transition"
-                    >
-                      Track Order ➔
-                    </Link>
+                    {order.status === "Shipped" && (
+                      <Link
+                        href={`/track-order?id=${order._id}`}
+                        className="bg-black text-white px-4 py-1.5 rounded-xl font-bold text-[11px] hover:bg-gray-800 transition"
+                      >
+                        Track Order ➔
+                      </Link>
+                    )}
                   </div>
                 </div>
 
-                {/* Mini 3-Step Progress Bar for Active Orders */}
+                {/* 5-Step Progress Bar for Active Orders */}
                 {order.status !== "Cancelled" && (
-                  <div className="grid grid-cols-3 gap-2 text-[10px] font-bold">
-                    {["Pending", "Processing", "Shipped"].map((label, idx) => {
+                  <div className="grid grid-cols-5 gap-2 text-[10px] font-bold">
+                    {["Pending", "Confirmed", "Packing", "Shipped", "Delivered"].map((label, idx) => {
                       const active = stepIndex >= idx + 1;
                       return (
                         <div key={label} className="space-y-1.5">

@@ -6,15 +6,18 @@ import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/liquid_glass.dart';
 import 'support_screen.dart';
+import 'track_order_screen.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final Map<String, dynamic> order;
   final String? verifiedPhone;
+  final bool openCancelOnStart;
 
   const OrderDetailScreen({
     super.key,
     required this.order,
     this.verifiedPhone,
+    this.openCancelOnStart = false,
   });
 
   @override
@@ -37,6 +40,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void initState() {
     super.initState();
     _order = Map<String, dynamic>.from(widget.order);
+    if (widget.openCancelOnStart && _isEligibleForCancel) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openCancelBottomSheet();
+      });
+    }
   }
 
   bool get _isEligibleForCancel {
@@ -315,6 +323,25 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final Map cancellation =
         (_order['cancellation'] is Map) ? _order['cancellation'] : {};
     final String cancelStatus = (cancellation['status'] ?? 'none').toString();
+    final String createdAtRaw = (_order['createdAt'] ?? '').toString();
+    final String formattedDate = _formatDate(createdAtRaw);
+
+    double regularSubtotal = 0;
+    double offerDiscount = 0;
+    for (final rawItem in items) {
+      if (rawItem is! Map) continue;
+      final num orig = (rawItem['price'] as num?) ?? 0;
+      final num? disc = rawItem['discountPrice'] as num?;
+      final int qty = (rawItem['quantity'] as num?)?.toInt() ?? 1;
+      final num unit = (disc != null && disc > 0 && disc < orig) ? disc : orig;
+      regularSubtotal += orig * qty;
+      if (unit < orig) {
+        offerDiscount += (orig - unit) * qty;
+      }
+    }
+    final num shippingFee = (_order['shippingFee'] as num?) ?? 0;
+    final num promoDiscount = (_order['discountAmount'] as num?) ?? 0;
+    final String couponCode = (_order['couponCode'] ?? '').toString();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F7F8),
@@ -372,13 +399,26 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  if (formattedDate.isNotEmpty) ...[
+                    Text(
+                      'Placed on $formattedDate',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   Text(
                     'Payment: ${paymentMethod == 'COD' ? 'Cash on Delivery' : 'Bank Transfer'} ($paymentStatus)',
                     style: const TextStyle(
                         fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
+                  const SizedBox(height: 16),
+                  _buildProgressTimeline(status),
                   if (cancelStatus != 'none') ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(10),
@@ -465,11 +505,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   const SizedBox(height: 12),
                   ...items.map((item) {
                     final img = (item['image'] ?? '').toString();
-                    final unit =
-                        (item['discountPrice'] ?? item['price'] ?? 0) as num;
-                    final qty = (item['quantity'] as num?)?.toInt() ?? 1;
+                    final num orig = (item['price'] as num?) ?? 0;
+                    final num? disc = item['discountPrice'] as num?;
+                    final num unit =
+                        (disc != null && disc > 0 && disc < orig) ? disc : orig;
+                    final int qty = (item['quantity'] as num?)?.toInt() ?? 1;
+                    final String size = (item['size'] ?? '').toString();
+                    final String color = (item['color'] ?? '').toString();
+                    final String variant = [
+                      if (size.isNotEmpty) 'Size: $size',
+                      if (color.isNotEmpty) 'Color: $color',
+                    ].join(' • ');
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Row(
                         children: [
                           ClipRRect(
@@ -495,6 +543,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13)),
+                                if (variant.isNotEmpty)
+                                  Text(
+                                    variant,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey[600],
+                                        fontWeight: FontWeight.w500),
+                                  ),
                                 Text('Qty: $qty × LKR ${unit.toStringAsFixed(0)}',
                                     style: TextStyle(
                                         fontSize: 11.5,
@@ -509,11 +565,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       ),
                     );
                   }),
+                  const Divider(height: 22),
+                  _priceRow('Subtotal', 'LKR ${regularSubtotal.toStringAsFixed(0)}'),
+                  if (offerDiscount > 0)
+                    _priceRow(
+                      'Product Discount',
+                      '-LKR ${offerDiscount.toStringAsFixed(0)}',
+                    ),
+                  if (promoDiscount > 0)
+                    _priceRow(
+                      couponCode.isNotEmpty
+                          ? 'Promo ($couponCode)'
+                          : 'Promo Discount',
+                      '-LKR ${promoDiscount.toStringAsFixed(0)}',
+                    ),
+                  _priceRow(
+                    'Delivery Fee',
+                    shippingFee > 0
+                        ? 'LKR ${shippingFee.toStringAsFixed(0)}'
+                        : 'Free',
+                  ),
                   const Divider(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Total Amount',
+                      const Text('Grand Total',
                           style: TextStyle(
                               fontWeight: FontWeight.w900, fontSize: 15)),
                       Text('LKR ${total.toStringAsFixed(0)}',
@@ -526,6 +602,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
 
             const SizedBox(height: 20),
+
+            if (status == 'Shipped') ...[
+              GlassTapScale(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    glassRoute(
+                      TrackOrderScreen(
+                        initialOrderId: orderId,
+                        showAppBar: true,
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'TRACK ORDER →',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12.5,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
 
             if (_isEligibleForCancel)
               GlassTapScale(
@@ -575,6 +686,128 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  String _formatDate(String raw) {
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return '';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
+  Widget _priceRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: Colors.grey[600],
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.black,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressTimeline(String status) {
+    if (status == 'Cancelled') {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F3F5),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.cancel_outlined, size: 16, color: Colors.black),
+            const SizedBox(width: 8),
+            Text(
+              'This order has been cancelled.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[800],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    const steps = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+    const labels = ['Pending', 'Confirmed', 'Packing', 'Shipped', 'Delivered'];
+    final currentIndex = steps.indexOf(status);
+
+    return Column(
+      children: [
+        Row(
+          children: List.generate(steps.length * 2 - 1, (i) {
+            if (i.isOdd) {
+              final stepIdx = (i - 1) ~/ 2;
+              final completed = currentIndex > stepIdx;
+              return Expanded(
+                child: Container(
+                  height: 2,
+                  color: completed
+                      ? Colors.black
+                      : Colors.black.withValues(alpha: 0.12),
+                ),
+              );
+            }
+            final stepIdx = i ~/ 2;
+            final reached = currentIndex >= stepIdx;
+            final isCurrent = currentIndex == stepIdx;
+            return Container(
+              width: isCurrent ? 12 : 9,
+              height: isCurrent ? 12 : 9,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: reached ? Colors.black : Colors.white,
+                border: Border.all(
+                  color: reached
+                      ? Colors.black
+                      : Colors.black.withValues(alpha: 0.25),
+                  width: 1.5,
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(labels.length, (i) {
+            final reached = currentIndex >= i;
+            return Text(
+              labels[i],
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: reached ? FontWeight.w800 : FontWeight.w500,
+                color: reached ? Colors.black : Colors.grey[500],
+              ),
+            );
+          }),
+        ),
+      ],
     );
   }
 }
