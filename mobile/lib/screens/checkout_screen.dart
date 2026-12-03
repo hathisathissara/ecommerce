@@ -51,10 +51,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Map<String, dynamic>? _settings;
   bool _submitting = false;
+  bool _loadingProfile = false;
 
   @override
   void initState() {
     super.initState();
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoggedIn && auth.user != null) {
+      _prefillMissingFromProfile(auth.user);
+    }
     _loadSettings();
     _restoreDraftAndPrefill();
 
@@ -101,9 +106,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     if (auth.isLoggedIn) {
       _prefillMissingFromProfile(auth.user);
+      setState(() => _loadingProfile = true);
       await auth.refreshUser();
       if (!mounted) return;
-      _prefillMissingFromProfile(auth.user);
+      setState(() {
+        _loadingProfile = false;
+        _prefillMissingFromProfile(auth.user);
+      });
     }
   }
 
@@ -383,6 +392,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ),
 
+          if (_loadingProfile)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                color: Colors.black,
+                backgroundColor: Color(0xFFE5E5E7),
+              ),
+            ),
+
           // 2. Active Step Content
           Expanded(
             child: SingleChildScrollView(
@@ -440,23 +459,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   const SizedBox(width: 10),
                 ],
                 Expanded(
-                  child: GlassTapScale(
-                    onTap: _submitting || cart.items.isEmpty
-                        ? null
-                        : () {
-                            if (_currentStep < 2) {
-                              _nextStep();
-                            } else {
-                              _placeOrder(cart, deliveryCharge, finalTotal);
-                            }
-                          },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.black,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
                       ),
-                      alignment: Alignment.center,
+                      onPressed: _submitting || cart.items.isEmpty
+                          ? null
+                          : () {
+                              if (_currentStep < 2) {
+                                _nextStep();
+                              } else {
+                                _placeOrder(cart, deliveryCharge, finalTotal);
+                              }
+                            },
                       child: _submitting
                           ? const SizedBox(
                               height: 18,
