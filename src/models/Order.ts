@@ -29,9 +29,36 @@ const orderSchema = new Schema(
     shippingFee: { type: Number, default: 0 },
     couponCode: { type: String },
     discountAmount: { type: Number, default: 0 },
-    paymentMethod: { type: String, enum: ["COD", "BankTransfer"], required: true },
+    paymentMethod: {
+      type: String,
+      enum: ["COD", "BankTransfer"],
+      required: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["Pending", "Completed", "RefundPending", "Refunded"],
+      default: "Pending",
+    },
     bankSlip: { type: String }, // Cloudinary Image URL (Bank Transfer only)
-    status: { type: String, enum: ["Pending", "Processing", "Shipped", "Cancelled"], default: "Pending" },
+    status: {
+      type: String,
+      enum: ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"],
+      default: "Pending",
+    },
+    stockRestored: { type: Boolean, default: false },
+    cancellation: {
+      status: {
+        type: String,
+        enum: ["none", "requested", "approved", "rejected", "cancelled", "whatsapp_request"],
+        default: "none",
+      },
+      reason: { type: String, default: "" },
+      comments: { type: String, default: "" },
+      requestedAt: { type: Date, default: null },
+      approvedAt: { type: Date, default: null },
+      rejectedAt: { type: Date, default: null },
+      adminNote: { type: String, default: "" },
+    },
   },
   { timestamps: true }
 );
@@ -39,7 +66,10 @@ const orderSchema = new Schema(
 if (
   models.Order &&
   (!models.Order.schema.path("customer.city") ||
-    !models.Order.schema.path("deliveryNotes"))
+    !models.Order.schema.path("deliveryNotes") ||
+    !models.Order.schema.path("paymentStatus") ||
+    !models.Order.schema.path("stockRestored") ||
+    !models.Order.schema.path("cancellation.status"))
 ) {
   delete models.Order;
 }

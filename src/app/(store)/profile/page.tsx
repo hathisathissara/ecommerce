@@ -96,6 +96,12 @@ export default function CustomerProfilePage() {
           >
             My Orders
           </Link>
+          <Link
+            href="/support"
+            className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:text-black transition"
+          >
+            Support
+          </Link>
         </div>
         <button
           type="button"

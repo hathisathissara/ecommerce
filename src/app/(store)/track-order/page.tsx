@@ -1,72 +1,111 @@
 // src/app/(store)/track-order/page.tsx
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, Suspense, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import CancelOrderModal from "@/components/CancelOrderModal";
 
 interface TrackedOrderType {
   _id: string;
-  customer: { name: string };
-  status: "Pending" | "Processing" | "Shipped" | "Cancelled";
+  customer: {
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    city?: string;
+    postalCode?: string;
+  };
+  deliveryNotes?: string;
+  status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+  paymentMethod: "COD" | "BankTransfer";
+  paymentStatus?: "Pending" | "Completed" | "RefundPending" | "Refunded";
+  cancellation?: {
+    status: "none" | "requested" | "approved" | "rejected" | "cancelled" | "whatsapp_request";
+    reason?: string;
+    comments?: string;
+    adminNote?: string;
+  };
+  canCancel?: boolean;
   totalAmount: number;
   createdAt: string;
-  items: Array<{ _id: string; name: string; quantity: number }>;
+  items: Array<{ _id: string; name: string; quantity: number; price: number; discountPrice?: number }>;
 }
 
 function TrackOrderContent() {
+  const { user, loading: authLoading } = useAuth();
   const searchParams = useSearchParams();
-  const initialOrderId = searchParams.get("orderId") || "";
+  const initialOrderId = searchParams.get("orderId") || searchParams.get("id") || "";
 
   const [orderId, setOrderId] = useState(initialOrderId);
+  const [phone, setPhone] = useState("");
   const [order, setOrder] = useState<TrackedOrderType | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showCancelModal, setShowCancelModal] = useState(false);
+
+  const performTrack = useCallback(
+    async (targetId: string, targetPhone: string, loggedIn: boolean) => {
+      if (!targetId.trim()) {
+        setError("Please enter your Order Number.");
+        return;
+      }
+      if (!loggedIn && !targetPhone.trim()) {
+        setError("Please enter both your Order Number and Checkout Phone Number.");
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      setNotice("");
+      setOrder(null);
+
+      try {
+        const res = await fetch("/api/orders/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderId: targetId.trim(),
+            phone: loggedIn ? "" : targetPhone.trim(),
+            requirePhoneVerification: true,
+          }),
+        });
+
+        const data = await res.json();
+        if (res.ok) {
+          setOrder(data);
+        } else {
+          setError(data.error || "No matching order found.");
+        }
+      } catch {
+        setError("Failed to verify order details. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (initialOrderId) {
-      handleTrackByOrderId(initialOrderId);
-    }
-  }, [initialOrderId]);
-
-  async function handleTrackByOrderId(id: string) {
-    if (!id) return;
-
-    setLoading(true);
-    setError("");
-    setOrder(null);
-
-    try {
-      const res = await fetch("/api/orders/track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: id.trim() }),
-      });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        setOrder(data);
-      } else {
-        setError(data.error || "Order not found. Please double-check your Order ID.");
+      setOrderId(initialOrderId);
+      if (!authLoading && user) {
+        performTrack(initialOrderId, "", true);
       }
-    } catch (err) {
-      console.error(err);
-      setError("Failed to fetch order details. Please try again.");
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [initialOrderId, authLoading, user, performTrack]);
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
-    handleTrackByOrderId(orderId);
+    await performTrack(orderId, phone, Boolean(user));
   };
 
   const getStatusStep = (status: string) => {
-    if (status === "Pending") return 1;
+    if (status === "Pending" || status === "Confirmed") return 1;
     if (status === "Processing") return 2;
-    if (status === "Shipped") return 3;
+    if (status === "Shipped" || status === "Delivered") return 3;
     return 0;
   };
 
@@ -74,136 +113,239 @@ function TrackOrderContent() {
 
   return (
     <div className="bg-white min-h-screen">
-      {/* Page Header */}
+      {/* Header */}
       <div className="border-b border-gray-100 bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <nav className="flex items-center gap-2 text-xs text-gray-400 mb-3">
             <Link href="/" className="hover:text-gray-700 transition">Home</Link>
             <span>›</span>
-            <span className="text-gray-700 font-medium">Track Order</span>
+            <span className="text-gray-700 font-medium">Track / Cancel Order</span>
           </nav>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900">
-            Track Your Order
+            Track or Cancel Your Order
           </h1>
+          <p className="text-xs text-gray-500 mt-1">
+            Verify your Order Number and Checkout Phone Number to view live status or cancel an eligible order.
+          </p>
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-        {/* Search Panel */}
-        <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-2xl shadow-sm mb-10">
-          <p className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-4 text-center">
-            Enter your order identifier below
-          </p>
-          <form onSubmit={handleTrack} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              value={orderId}
-              onChange={(e) => setOrderId(e.target.value)}
-              placeholder="Order ID (e.g. 65b2a3...)"
-              className="flex-grow px-4 py-3 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-900 focus:border-transparent outline-none bg-white text-gray-900"
-              required
-            />
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        {/* Verification Form */}
+        <div className="bg-white border border-gray-200 p-6 sm:p-8 rounded-3xl shadow-sm">
+          <form onSubmit={handleTrack} className="space-y-4">
+            <div className={`grid grid-cols-1 ${user ? "" : "sm:grid-cols-2"} gap-4`}>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
+                  Order Number *
+                </label>
+                <input
+                  type="text"
+                  value={orderId}
+                  onChange={(e) => setOrderId(e.target.value)}
+                  placeholder="Order ID or last 8 chars"
+                  className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-black outline-none bg-white text-gray-900"
+                  required
+                />
+              </div>
+              {!user && (
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
+                    Checkout Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. 0771234567"
+                    className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-black outline-none bg-white text-gray-900"
+                    required
+                  />
+                </div>
+              )}
+            </div>
             <button
               type="submit"
               disabled={loading}
-              className="sm:flex-shrink-0 bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-sm hover:bg-gray-700 transition disabled:opacity-60"
+              className="w-full bg-black text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition disabled:opacity-60"
             >
-              {loading ? "Tracking..." : "Track Order"}
+              {loading ? "Checking..." : user ? "View My Order" : "Verify & View Order"}
             </button>
           </form>
+
           {error && (
-            <div className="mt-4 p-3 bg-red-50 border border-red-100 text-red-600 text-xs rounded-xl font-semibold text-center">
+            <div className="mt-4 p-3 bg-black/5 border border-black/15 text-gray-900 text-xs rounded-xl font-semibold text-center">
               ⚠️ {error}
             </div>
           )}
         </div>
 
-        {/* Tracking Results */}
+        {notice && (
+          <div className="p-4 bg-black text-white text-xs font-bold rounded-2xl text-center">
+            ✓ {notice}
+          </div>
+        )}
+
+        {/* Verified Order Details */}
         {order && (
-          <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-2xl shadow-lg space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-100 pb-5">
+          <div className="bg-white border border-gray-200 p-6 sm:p-8 rounded-3xl shadow-sm space-y-6">
+            <div className="flex flex-wrap justify-between items-start gap-3 border-b border-gray-100 pb-4">
               <div>
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Order ID</p>
-                <p className="text-xs font-mono text-gray-600 mt-1">{order._id}</p>
-                <h2 className="text-base font-bold text-gray-900 mt-2">Recipient: {order.customer.name}</h2>
-              </div>
-              <div className="sm:text-right">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Date Placed</p>
-                <p className="text-sm font-semibold text-gray-900 mt-1">
-                  {new Date(order.createdAt).toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
+                <p className="text-xs font-bold text-gray-400 uppercase">Order Number</p>
+                <p className="text-lg font-black text-gray-900 font-mono">
+                  #{order._id.slice(-8).toUpperCase()}
                 </p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Placed on {new Date(order.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase bg-black text-white">
+                  {order.status}
+                </span>
+                <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase bg-gray-100 text-gray-800">
+                  {order.paymentMethod === "COD" ? "COD" : "Bank Transfer"} •{" "}
+                  {order.paymentStatus || "Pending"}
+                </span>
               </div>
             </div>
 
-            {/* Timeline Progress */}
+            {/* Timeline */}
             {order.status === "Cancelled" ? (
-              <div className="bg-red-50 border border-red-100 text-red-600 p-4 rounded-xl text-center font-bold text-sm">
-                ❌ This order has been Cancelled
+              <div className="p-4 rounded-2xl bg-gray-100 border border-gray-200 text-center text-xs font-bold text-gray-800">
+                This order has been Cancelled.
+                {order.cancellation?.reason && (
+                  <span className="block text-gray-500 font-normal mt-1">
+                    Reason: {order.cancellation.reason}
+                  </span>
+                )}
               </div>
             ) : (
-              <div className="py-4">
-                <div className="relative flex justify-between items-center w-full max-w-md mx-auto">
-                  {/* Progress Line */}
-                  <div className="absolute left-0 right-0 h-1 bg-gray-100 -z-10 rounded-full" />
-                  <div
-                    className="absolute left-0 h-1 bg-gray-900 -z-10 transition-all duration-500 rounded-full"
-                    style={{ width: currentStep <= 1 ? "0%" : currentStep === 2 ? "50%" : "100%" }}
-                  />
-
-                  {/* Steps */}
-                  {[
-                    { step: 1, label: "Pending", icon: "⏳" },
-                    { step: 2, label: "Processing", icon: "⚙️" },
-                    { step: 3, label: "Shipped", icon: "🚚" },
-                  ].map((s) => (
-                    <div key={s.step} className="flex flex-col items-center">
+              <div className="grid grid-cols-3 gap-3 text-center text-xs font-bold">
+                {["Pending", "Processing", "Shipped"].map((label, idx) => {
+                  const active = currentStep >= idx + 1;
+                  return (
+                    <div key={label} className="space-y-2">
                       <div
-                        className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow transition-all duration-300 ${
-                          currentStep >= s.step
-                            ? "bg-gray-900 text-white"
-                            : "bg-white border border-gray-200 text-gray-400"
-                        }`}
-                      >
-                        {currentStep >= s.step ? s.icon : s.step}
-                      </div>
-                      <span className="text-[11px] font-bold mt-2.5 text-gray-600">{s.label}</span>
+                        className={`h-2 rounded-full ${active ? "bg-black" : "bg-gray-100"}`}
+                      />
+                      <p className={active ? "text-black" : "text-gray-400"}>{label}</p>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
             )}
 
-            {/* Items Summary */}
-            <div className="border-t border-gray-100 pt-6 space-y-4">
-              <h3 className="font-bold text-gray-900 text-xs uppercase tracking-widest">Order Items</h3>
-              <div className="divide-y divide-gray-100 text-xs sm:text-sm">
-                {order.items.map((item) => (
-                  <div key={item._id} className="py-3 flex justify-between items-center text-gray-600">
-                    <span>
-                      {item.name} <span className="text-gray-400 font-bold ml-1.5">× {item.quantity}</span>
-                    </span>
-                  </div>
-                ))}
+            {/* Cancellation Request Status Banner */}
+            {order.cancellation?.status === "requested" && (
+              <div className="p-3.5 rounded-2xl bg-gray-100 border border-black/15 text-xs font-semibold text-gray-900">
+                ⏳ Cancellation Request Submitted — awaiting admin approval and refund review.
               </div>
-              <div className="border-t border-gray-100 pt-4 flex justify-between items-center font-black text-gray-900 text-sm sm:text-base">
-                <span>Total Bill</span>
-                <span>LKR {order.totalAmount.toLocaleString()}</span>
+            )}
+            {order.cancellation?.status === "rejected" && (
+              <div className="p-3.5 rounded-2xl bg-gray-100 border border-black/15 text-xs font-semibold text-gray-900">
+                Cancellation request was rejected.
+                {order.cancellation.adminNote ? ` Note: ${order.cancellation.adminNote}` : ""}
               </div>
+            )}
+
+            {/* Delivery Info */}
+            <div className="bg-gray-50 rounded-2xl p-4 text-xs space-y-1">
+              <p className="font-bold uppercase text-[10px] text-gray-400">Delivery Information</p>
+              <p className="font-bold text-gray-900">
+                {order.customer.name} • {order.customer.phone}
+              </p>
+              <p className="text-gray-600">
+                {order.customer.address}
+                {order.customer.city ? `, ${order.customer.city}` : ""}
+                {order.customer.postalCode ? ` ${order.customer.postalCode}` : ""}
+              </p>
+              {order.deliveryNotes && (
+                <p className="text-gray-500 italic">Note: {order.deliveryNotes}</p>
+              )}
+            </div>
+
+            {/* Ordered Items */}
+            <div className="divide-y divide-gray-100">
+              {order.items.map((item) => (
+                <div key={item._id} className="py-2.5 flex justify-between text-xs">
+                  <span className="font-semibold text-gray-800">
+                    {item.name} × {item.quantity}
+                  </span>
+                  <span className="font-bold text-gray-900">
+                    LKR {((item.discountPrice || item.price) * item.quantity).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-between items-center border-t pt-4">
+              <span className="font-bold text-sm text-gray-600">Total Amount</span>
+              <span className="text-lg font-black text-gray-900">
+                LKR {order.totalAmount.toLocaleString()}
+              </span>
+            </div>
+
+            {/* Cancel Order or Support Guidance */}
+            <div className="border-t pt-4 flex flex-col sm:flex-row gap-3 justify-between items-center">
+              {order.canCancel ? (
+                <>
+                  <p className="text-xs text-gray-500">
+                    This order is eligible for cancellation.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(true)}
+                    className="w-full sm:w-auto bg-black text-white px-6 py-3 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition"
+                  >
+                    Cancel Order
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-gray-500">
+                    Online cancellation is unavailable for this order status. Need help?
+                  </p>
+                  <Link
+                    href="/support"
+                    className="w-full sm:w-auto text-center border border-black text-black px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-black hover:text-white transition"
+                  >
+                    Contact Support →
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         )}
       </div>
+
+      {showCancelModal && order && (
+        <CancelOrderModal
+          orderId={order._id}
+          phone={user ? undefined : phone}
+          isPaidBankTransfer={
+            order.paymentMethod === "BankTransfer" && order.paymentStatus === "Completed"
+          }
+          onClose={() => setShowCancelModal(false)}
+          onSuccess={(res) => {
+            setShowCancelModal(false);
+            setNotice(res.message);
+            const updated = res.order as TrackedOrderType;
+            setOrder({
+              ...order,
+              ...updated,
+              canCancel: false,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
 
-export default function TrackOrder() {
+export default function TrackOrderPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-500 font-semibold bg-gray-50">Loading Tracking Info...</div>}>
+    <Suspense fallback={<p className="text-center py-20 text-xs text-gray-400">Loading...</p>}>
       <TrackOrderContent />
     </Suspense>
   );

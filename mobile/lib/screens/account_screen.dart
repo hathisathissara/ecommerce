@@ -9,6 +9,7 @@ import 'profile_screen.dart';
 import 'my_orders_screen.dart';
 import 'track_order_screen.dart';
 import 'wishlist_screen.dart';
+import 'support_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -80,6 +81,41 @@ class AccountScreen extends StatelessWidget {
                       },
                       child: const Text('CREATE ACCOUNT', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1)),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const TrackOrderScreen(showAppBar: true),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.local_shipping_outlined, size: 17, color: Colors.black),
+                        label: const Text(
+                          'Track / Cancel Order',
+                          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const SupportScreen()),
+                          );
+                        },
+                        icon: const Icon(Icons.support_agent_outlined, size: 17, color: Colors.black),
+                        label: const Text(
+                          'Support',
+                          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -263,10 +299,10 @@ class AccountScreen extends StatelessWidget {
                       Divider(height: 1, color: Colors.grey.shade100),
                       ListTile(
                         leading: const Icon(Icons.local_shipping_outlined, color: Colors.black),
-                        title: const Text('Track Order by ID',
+                        title: const Text('Track / Cancel Order',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         subtitle: Text(
-                          'Check live delivery status using an Order ID',
+                          'Lookup & cancel eligible orders by Order ID',
                           style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
                         ),
                         trailing: const Icon(Icons.chevron_right, color: Colors.grey),
@@ -275,6 +311,25 @@ class AccountScreen extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (_) => const TrackOrderScreen(showAppBar: true),
+                            ),
+                          );
+                        },
+                      ),
+                      Divider(height: 1, color: Colors.grey.shade100),
+                      ListTile(
+                        leading: const Icon(Icons.support_agent_outlined, color: Colors.black),
+                        title: const Text('Support & WhatsApp Help',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        subtitle: Text(
+                          'WhatsApp support & cancellation assistance',
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
+                        ),
+                        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SupportScreen(),
                             ),
                           );
                         },

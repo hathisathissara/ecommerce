@@ -12,8 +12,14 @@ interface OrderType {
   couponCode?: string;
   discountAmount?: number;
   paymentMethod: string;
+  paymentStatus?: "Pending" | "Completed" | "RefundPending" | "Refunded";
   bankSlip?: string;
-  status: "Pending" | "Processing" | "Shipped" | "Cancelled";
+  status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+  cancellation?: {
+    status: "none" | "requested" | "approved" | "rejected" | "cancelled" | "whatsapp_request";
+    reason?: string;
+    comments?: string;
+  };
   createdAt: string;
 }
 
@@ -21,8 +27,13 @@ export default function AdminOrders() {
   const [orders, setOrders] = useState<OrderType[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<"All" | "Pending" | "Processing" | "Shipped" | "Cancelled">("All");
-  const router = useRouter(); // For redirection
+  const [activeTab, setActiveTab] = useState<
+    "All" | "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled"
+  >("All");
+  const [cancelFilter, setCancelFilter] = useState<
+    "All" | "requested" | "whatsapp_request" | "approved" | "rejected" | "cancelled"
+  >("All");
+  const router = useRouter();
 
   const fetchOrders = async () => {
     try {
@@ -42,10 +53,12 @@ export default function AdminOrders() {
   // dynamic filtering
   const filteredOrders = orders.filter((order) => {
     const matchesTab = activeTab === "All" ? true : order.status === activeTab;
+    const cancelStatus = order.cancellation?.status || "none";
+    const matchesCancel = cancelFilter === "All" ? true : cancelStatus === cancelFilter;
     const matchesName = order.customer.name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesPhone = order.customer.phone.includes(searchTerm);
     const matchesId = order._id.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesTab && (matchesName || matchesPhone || matchesId);
+    return matchesTab && matchesCancel && (matchesName || matchesPhone || matchesId);
   });
 
   return (
@@ -74,11 +87,26 @@ export default function AdminOrders() {
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-3">
               <h2 className="text-lg font-bold text-gray-900">All Orders ({filteredOrders.length})</h2>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-gray-500">Cancellation:</span>
+                <select
+                  value={cancelFilter}
+                  onChange={(e) => setCancelFilter(e.target.value as typeof cancelFilter)}
+                  className="px-3 py-1.5 border border-gray-200 rounded-xl bg-white font-semibold text-xs outline-none"
+                >
+                  <option value="All">All</option>
+                  <option value="requested">Requested (Pending Approval)</option>
+                  <option value="whatsapp_request">WhatsApp Requests</option>
+                  <option value="approved">Approved</option>
+                  <option value="cancelled">Direct Cancelled</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
             </div>
 
             {/* Filter Tabs */}
             <div className="flex overflow-x-auto gap-2 pb-3 scrollbar-thin scrollbar-thumb-gray-100 scrollbar-track-transparent">
-              {(["All", "Pending", "Processing", "Shipped", "Cancelled"] as const).map((tab) => {
+              {(["All", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"] as const).map((tab) => {
                 const count = tab === "All" ? orders.length : orders.filter((o) => o.status === tab).length;
                 const isSelected = activeTab === tab;
                 return (
@@ -90,12 +118,7 @@ export default function AdminOrders() {
                       isSelected ? "bg-black text-white border-black" : "bg-gray-50 text-gray-500 border-gray-100 hover:bg-gray-100"
                     }`}
                   >
-                    <span>
-                      {tab === "All" ? "All" :
-                       tab === "Pending" ? "Pending ⏳" :
-                       tab === "Processing" ? "Processing ⚙️" :
-                       tab === "Shipped" ? "Shipped 🚚" : "Cancelled ❌"}
-                    </span>
+                    <span>{tab}</span>
                     <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                       isSelected ? "bg-white/20 text-white" : "bg-gray-200 text-gray-600"
                     }`}>
@@ -136,13 +159,27 @@ export default function AdminOrders() {
                         <td className="p-4 text-gray-500">{order.paymentMethod === "COD" ? "💵 COD" : "🏦 Bank"}</td>
                         <td className="p-4 font-bold text-gray-900">LKR {order.totalAmount.toLocaleString()}</td>
                         <td className="p-4">
-                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${
-                            order.status === "Pending" ? "bg-yellow-100 text-yellow-700" :
-                            order.status === "Processing" ? "bg-blue-100 text-blue-700" :
-                            order.status === "Shipped" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                          }`}>
-                            {order.status}
-                          </span>
+                          <div className="flex flex-col gap-1 items-start">
+                            <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${
+                              order.status === "Pending" ? "bg-yellow-100 text-yellow-700" :
+                              order.status === "Confirmed" ? "bg-indigo-100 text-indigo-700" :
+                              order.status === "Processing" ? "bg-blue-100 text-blue-700" :
+                              order.status === "Shipped" || order.status === "Delivered" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                            }`}>
+                              {order.status}
+                            </span>
+                            {order.cancellation?.status && order.cancellation.status !== "none" && (
+                              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                                order.cancellation.status === "requested" || order.cancellation.status === "whatsapp_request"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : order.cancellation.status === "rejected"
+                                  ? "bg-gray-200 text-gray-700"
+                                  : "bg-red-50 text-red-700"
+                              }`}>
+                                Cancel: {order.cancellation.status.replace("_", " ")}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-4 text-center">
                           <span className="text-xs bg-gray-100 text-gray-800 hover:bg-black hover:text-white px-3 py-1.5 rounded-xl font-bold transition">

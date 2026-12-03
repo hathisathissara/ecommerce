@@ -139,12 +139,26 @@ class ApiService {
     }
   }
 
-  // Track order by Order ID
-  static Future<Map<String, dynamic>> trackOrder(String orderId) async {
+  // Track order by Order ID (with authenticated token OR Checkout Phone verification for guests)
+  static Future<Map<String, dynamic>> trackOrder(
+    String orderId, {
+    String? phone,
+    String? token,
+  }) async {
+    final bool hasPhone = phone != null && phone.trim().isNotEmpty;
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
     final response = await http.post(
       Uri.parse('$baseUrl/orders/track'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'orderId': orderId.trim()}),
+      headers: headers,
+      body: jsonEncode({
+        'orderId': orderId.trim(),
+        if (hasPhone) 'phone': phone.trim(),
+        'requirePhoneVerification': true,
+      }),
     );
 
     final data = jsonDecode(response.body);
@@ -152,6 +166,70 @@ class ApiService {
       return data;
     } else {
       throw Exception(data['error'] ?? 'Order not found');
+    }
+  }
+
+  // Cancel an eligible order (or submit cancellation request for paid Bank Transfer)
+  static Future<Map<String, dynamic>> cancelOrder({
+    required String orderId,
+    required String reason,
+    String comments = '',
+    String phone = '',
+    String? token,
+  }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/orders/cancel'),
+      headers: headers,
+      body: jsonEncode({
+        'orderId': orderId.trim(),
+        'reason': reason,
+        'comments': comments.trim(),
+        'phone': phone.trim(),
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Failed to cancel order');
+    }
+  }
+
+  // Prepare verified WhatsApp cancellation request using seller's DB WhatsApp number
+  static Future<Map<String, dynamic>> createWhatsAppCancelRequest({
+    required String orderId,
+    required String reason,
+    String message = '',
+    String phone = '',
+    String? token,
+  }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/orders/whatsapp-cancel-request'),
+      headers: headers,
+      body: jsonEncode({
+        'orderId': orderId.trim(),
+        'reason': reason,
+        'message': message.trim(),
+        'phone': phone.trim(),
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['error'] ?? 'Failed to prepare WhatsApp request');
     }
   }
 

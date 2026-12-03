@@ -7,15 +7,34 @@ import Image from "next/image";
 
 interface OrderType {
   _id: string;
-  customer: { name: string; email: string; phone: string; address: string };
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    city?: string;
+    postalCode?: string;
+    notes?: string;
+  };
+  deliveryNotes?: string;
   items: Array<{ _id: string; name: string; price: number; discountPrice?: number; quantity: number; image: string; description?: string }>;
   totalAmount: number;
   couponCode?: string;
   discountAmount?: number;
   shippingFee: number;
   paymentMethod: string;
+  paymentStatus?: "Pending" | "Completed" | "RefundPending" | "Refunded";
   bankSlip?: string;
-  status: "Pending" | "Processing" | "Shipped" | "Cancelled";
+  status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+  cancellation?: {
+    status: "none" | "requested" | "approved" | "rejected" | "cancelled" | "whatsapp_request";
+    reason?: string;
+    comments?: string;
+    requestedAt?: string;
+    approvedAt?: string;
+    rejectedAt?: string;
+    adminNote?: string;
+  };
   createdAt: string;
 }
 
@@ -27,11 +46,16 @@ interface OrderDetailsClientProps {
 
 export default function OrderDetailsClient({ order, settings }: OrderDetailsClientProps) {
   const [status, setStatus] = useState(order.status);
+  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus || "Pending");
+  const [cancellation, setCancellation] = useState(order.cancellation || { status: "none" as const });
+  const [adminNote, setAdminNote] = useState(order.cancellation?.adminNote || "");
   const [updating, setUpdating] = useState(false);
+  const [notice, setNotice] = useState("");
 
   // The function of changing the status
   const handleStatusChange = async (newStatus: string) => {
     setUpdating(true);
+    setNotice("");
     try {
       const res = await fetch("/api/admin/orders", {
         method: "PUT",
@@ -39,12 +63,70 @@ export default function OrderDetailsClient({ order, settings }: OrderDetailsClie
         body: JSON.stringify({ orderId: order._id, status: newStatus }),
       });
 
+      const data = await res.json();
       if (res.ok) {
-        setStatus(newStatus as OrderType["status"]);
-        alert(`Order status updated to "${newStatus}"! ✅`);
+        setStatus(data.order?.status || (newStatus as OrderType["status"]));
+        if (data.order?.cancellation) setCancellation(data.order.cancellation);
+        setNotice(`Order status updated to "${newStatus}".`);
       }
     } catch (err) {
       console.error("Failed to update status", err);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handlePaymentStatusChange = async (newPaymentStatus: string) => {
+    setUpdating(true);
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order._id,
+          action: "update_payment_status",
+          paymentStatus: newPaymentStatus,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPaymentStatus(data.order?.paymentStatus || (newPaymentStatus as typeof paymentStatus));
+        setNotice(`Payment status updated to "${newPaymentStatus}".`);
+      }
+    } catch (err) {
+      console.error("Failed to update payment status", err);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleCancellationAction = async (
+    action: "approve_cancellation" | "reject_cancellation" | "mark_refunded"
+  ) => {
+    setUpdating(true);
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order._id,
+          action,
+          adminNote,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.order) {
+        setStatus(data.order.status);
+        setPaymentStatus(data.order.paymentStatus || paymentStatus);
+        setCancellation(data.order.cancellation || cancellation);
+        setNotice(data.message || "Cancellation updated.");
+      } else if (data.error) {
+        setNotice(data.error);
+      }
+    } catch (err) {
+      console.error("Cancellation action failed", err);
     } finally {
       setUpdating(false);
     }
@@ -130,7 +212,17 @@ export default function OrderDetailsClient({ order, settings }: OrderDetailsClie
                 </div>
                 <div className="col-span-2 border-t pt-3">
                   <p className="font-bold text-gray-500 uppercase">Delivery Address</p>
-                  <p className="font-semibold text-gray-900 mt-1 text-sm leading-relaxed">{order.customer.address}</p>
+                  <p className="font-semibold text-gray-900 mt-1 text-sm leading-relaxed">
+                    {order.customer.address}
+                    {order.customer.city ? `, ${order.customer.city}` : ""}
+                    {order.customer.postalCode ? ` ${order.customer.postalCode}` : ""}
+                  </p>
+                  {(order.deliveryNotes || order.customer.notes) && (
+                    <p className="text-xs text-gray-600 bg-gray-50 border rounded-xl p-2.5 mt-2">
+                      <span className="font-bold">Delivery Note:</span>{" "}
+                      {order.deliveryNotes || order.customer.notes}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -164,22 +256,111 @@ export default function OrderDetailsClient({ order, settings }: OrderDetailsClie
           {/* Right side: Status Updater & Pricing Summary */}
           <div className="bg-white p-6 rounded-2xl border shadow-sm space-y-6 h-fit">
             
+            {notice && (
+              <div className="bg-black text-white text-xs font-bold p-3 rounded-xl">
+                {notice}
+              </div>
+            )}
+
             {/* Status changer */}
-            <div className="space-y-2">
-              <h2 className="text-sm font-black uppercase text-gray-400 border-b pb-2">Order Status</h2>
-              <div className="bg-gray-50 p-4 rounded-xl border">
-                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Update Status</label>
-                <select
-                  value={status}
-                  disabled={updating}
-                  onChange={(e) => handleStatusChange(e.target.value)}
-                  className="w-full p-2 border rounded-lg bg-white font-semibold focus:ring-2 focus:ring-black outline-none text-xs"
-                >
-                  <option value="Pending">Pending ⏳</option>
-                  <option value="Processing">Processing ⚙️</option>
-                  <option value="Shipped">Shipped 🚚</option>
-                  <option value="Cancelled">Cancelled ❌</option>
-                </select>
+            <div className="space-y-3">
+              <h2 className="text-sm font-black uppercase text-gray-400 border-b pb-2">Order & Payment Status</h2>
+              <div className="bg-gray-50 p-4 rounded-xl border space-y-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Order Status</label>
+                  <select
+                    value={status}
+                    disabled={updating}
+                    onChange={(e) => handleStatusChange(e.target.value)}
+                    className="w-full p-2 border rounded-lg bg-white font-semibold focus:ring-2 focus:ring-black outline-none text-xs"
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Processing">Processing</option>
+                    <option value="Shipped">Shipped</option>
+                    <option value="Delivered">Delivered</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Payment Status</label>
+                  <select
+                    value={paymentStatus}
+                    disabled={updating}
+                    onChange={(e) => handlePaymentStatusChange(e.target.value)}
+                    className="w-full p-2 border rounded-lg bg-white font-semibold focus:ring-2 focus:ring-black outline-none text-xs"
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Completed">Completed</option>
+                    <option value="RefundPending">Refund Pending</option>
+                    <option value="Refunded">Refunded</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Cancellation Management */}
+            <div className="space-y-3 border-t pt-4">
+              <h2 className="text-sm font-black uppercase text-gray-400 border-b pb-2">Cancellation Management</h2>
+              <div className="bg-gray-50 p-4 rounded-xl border space-y-3 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-gray-500 uppercase text-[10px]">Cancellation Status</span>
+                  <span className="font-black uppercase px-2.5 py-0.5 rounded-full bg-black text-white text-[10px]">
+                    {cancellation?.status || "none"}
+                  </span>
+                </div>
+                {cancellation?.reason && (
+                  <div>
+                    <p className="font-bold text-gray-500 uppercase text-[10px]">Reason</p>
+                    <p className="font-semibold text-gray-900 mt-0.5">{cancellation.reason}</p>
+                  </div>
+                )}
+                {cancellation?.comments && (
+                  <div>
+                    <p className="font-bold text-gray-500 uppercase text-[10px]">Customer Comments</p>
+                    <p className="text-gray-700 mt-0.5">{cancellation.comments}</p>
+                  </div>
+                )}
+                <div>
+                  <label className="block font-bold text-gray-500 uppercase text-[10px] mb-1">Admin Note</label>
+                  <textarea
+                    value={adminNote}
+                    onChange={(e) => setAdminNote(e.target.value)}
+                    rows={2}
+                    placeholder="Internal or refund note..."
+                    className="w-full p-2 border rounded-lg bg-white text-xs outline-none"
+                  />
+                </div>
+                {(cancellation?.status === "requested" || cancellation?.status === "whatsapp_request") && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => handleCancellationAction("approve_cancellation")}
+                      className="flex-1 bg-black text-white py-2 rounded-lg font-bold text-[11px] hover:bg-gray-800 transition"
+                    >
+                      Approve & Restore Stock
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => handleCancellationAction("reject_cancellation")}
+                      className="flex-1 border border-gray-300 bg-white text-gray-800 py-2 rounded-lg font-bold text-[11px] hover:border-black transition"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+                {paymentStatus === "RefundPending" && (
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() => handleCancellationAction("mark_refunded")}
+                    className="w-full bg-green-700 text-white py-2 rounded-lg font-bold text-[11px] hover:bg-green-800 transition"
+                  >
+                    Confirm Manual Refund Completed ✓
+                  </button>
+                )}
               </div>
             </div>
 

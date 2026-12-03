@@ -1,0 +1,580 @@
+// lib/screens/order_detail_screen.dart
+import 'package:material_ui/material_ui.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../services/api_service.dart';
+import '../widgets/liquid_glass.dart';
+import 'support_screen.dart';
+
+class OrderDetailScreen extends StatefulWidget {
+  final Map<String, dynamic> order;
+  final String? verifiedPhone;
+
+  const OrderDetailScreen({
+    super.key,
+    required this.order,
+    this.verifiedPhone,
+  });
+
+  @override
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  static const List<String> _reasons = [
+    'Ordered by mistake',
+    'Found a better price',
+    'Delivery takes too long',
+    'Ordered the wrong product',
+    'Changed my mind',
+    'Other',
+  ];
+
+  late Map<String, dynamic> _order;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = Map<String, dynamic>.from(widget.order);
+  }
+
+  bool get _isEligibleForCancel {
+    final status = (_order['status'] ?? '').toString();
+    final cancelStatus =
+        (_order['cancellation'] is Map ? _order['cancellation']['status'] : 'none')
+            .toString();
+    final eligibleStatus =
+        status == 'Pending' || status == 'Confirmed' || status == 'Processing';
+    final alreadyCancelledOrRequested = cancelStatus == 'requested' ||
+        cancelStatus == 'approved' ||
+        cancelStatus == 'cancelled';
+    return eligibleStatus && !alreadyCancelledOrRequested;
+  }
+
+  void _openCancelBottomSheet() {
+    String selectedReason = _reasons[0];
+    final commentsController = TextEditingController();
+    String? errorText;
+    bool submitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isPaidBank = _order['paymentMethod'] == 'BankTransfer' &&
+                _order['paymentStatus'] == 'Completed';
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Cancel Order',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 6),
+                    if (isPaidBank)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF5F5F7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Paid Bank Transfer orders submit a Cancellation Request for admin approval & manual refund.',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    const Text(
+                      'Select Reason *',
+                      style:
+                          TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    RadioGroup<String>(
+                      groupValue: selectedReason,
+                      onChanged: (val) {
+                        if (val != null) {
+                          setSheetState(() => selectedReason = val);
+                        }
+                      },
+                      child: Column(
+                        children: _reasons
+                            .map((r) => RadioListTile<String>(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  activeColor: Colors.black,
+                                  title: Text(r,
+                                      style: const TextStyle(fontSize: 13)),
+                                  value: r,
+                                ))
+                            .toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: commentsController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: selectedReason == 'Other'
+                            ? 'Explanation *'
+                            : 'Additional Comments (Optional)',
+                        filled: true,
+                        fillColor: const Color(0xFFF7F7F8),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 8),
+                      Text(errorText!,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold)),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.black,
+                              side: const BorderSide(color: Colors.black),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () => Navigator.pop(sheetCtx),
+                            child: const Text('KEEP ORDER',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 12)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.black,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    if (selectedReason == 'Other' &&
+                                        commentsController.text
+                                            .trim()
+                                            .isEmpty) {
+                                      setSheetState(() => errorText =
+                                          'Please explain your cancellation reason.');
+                                      return;
+                                    }
+
+                                    final auth = Provider.of<AuthProvider>(
+                                        context,
+                                        listen: false);
+
+                                    final confirmed = await showDialog<bool>(
+                                      context: ctx,
+                                      builder: (dlgCtx) => AlertDialog(
+                                        backgroundColor: Colors.white,
+                                        title: const Text(
+                                          'Are you sure you want to cancel this order?',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 16),
+                                        ),
+                                        content: Text(
+                                          'Reason: $selectedReason',
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              color: Colors.grey[700]),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(dlgCtx, false),
+                                            child: const Text('Keep Order',
+                                                style: TextStyle(
+                                                    color: Colors.black)),
+                                          ),
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.black,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            onPressed: () =>
+                                                Navigator.pop(dlgCtx, true),
+                                            child:
+                                                const Text('Yes, Cancel Order'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+
+                                    if (confirmed != true) return;
+                                    if (!ctx.mounted) return;
+                                    setSheetState(() {
+                                      submitting = true;
+                                      errorText = null;
+                                    });
+
+                                    try {
+                                      final res = await ApiService.cancelOrder(
+                                        orderId: _order['_id'].toString(),
+                                        reason: selectedReason,
+                                        comments: commentsController.text,
+                                        phone: auth.isLoggedIn
+                                            ? ''
+                                            : (widget.verifiedPhone ?? ''),
+                                        token: auth.token,
+                                      );
+
+                                      if (sheetCtx.mounted) {
+                                        Navigator.pop(sheetCtx);
+                                      }
+                                      if (mounted && res['order'] is Map) {
+                                        setState(() {
+                                          _order = Map<String, dynamic>.from(
+                                              res['order']);
+                                        });
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text((res['message'] ??
+                                                    'Order updated')
+                                                .toString()),
+                                            backgroundColor: Colors.black,
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (ctx.mounted) {
+                                        setSheetState(() {
+                                          submitting = false;
+                                          errorText = e
+                                              .toString()
+                                              .replaceAll('Exception: ', '');
+                                        });
+                                      }
+                                    }
+                                  },
+                            child: Text(
+                              submitting ? '...' : 'CONTINUE',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String orderId = (_order['_id'] ?? '').toString();
+    final String shortId = orderId.length > 8
+        ? orderId.substring(orderId.length - 8).toUpperCase()
+        : orderId;
+    final String status = (_order['status'] ?? 'Pending').toString();
+    final String paymentMethod = (_order['paymentMethod'] ?? 'COD').toString();
+    final String paymentStatus =
+        (_order['paymentStatus'] ?? 'Pending').toString();
+    final Map customer =
+        (_order['customer'] is Map) ? _order['customer'] : {};
+    final List items = (_order['items'] is List) ? _order['items'] : [];
+    final num total = (_order['totalAmount'] as num?) ?? 0;
+    final Map cancellation =
+        (_order['cancellation'] is Map) ? _order['cancellation'] : {};
+    final String cancelStatus = (cancellation['status'] ?? 'none').toString();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7F7F8),
+      appBar: AppBar(
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          'ORDER #$shortId',
+          style: const TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+        ),
+        centerTitle: true,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Status Card
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border:
+                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('ORDER STATUS',
+                          style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.grey[500])),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          status.toUpperCase(),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Payment: ${paymentMethod == 'COD' ? 'Cash on Delivery' : 'Bank Transfer'} ($paymentStatus)',
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  if (cancelStatus != 'none') ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F5F7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Cancellation Status: ${cancelStatus.toUpperCase()}${cancellation['reason'] != null && cancellation['reason'].toString().isNotEmpty ? ' • ${cancellation['reason']}' : ''}',
+                        style: const TextStyle(
+                            fontSize: 11.5, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Delivery Info
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border:
+                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('DELIVERY INFORMATION',
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.grey[500])),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${customer['name'] ?? ''} • ${customer['phone'] ?? ''}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${customer['address'] ?? ''}${(customer['city'] ?? '').toString().isNotEmpty ? ', ${customer['city']}' : ''}${(customer['postalCode'] ?? '').toString().isNotEmpty ? ' ${customer['postalCode']}' : ''}',
+                    style: TextStyle(fontSize: 12.5, color: Colors.grey[700]),
+                  ),
+                  if ((_order['deliveryNotes'] ?? '').toString().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Note: ${_order['deliveryNotes']}',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                          fontStyle: FontStyle.italic),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Items
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border:
+                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('ORDERED ITEMS',
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.grey[500])),
+                  const SizedBox(height: 12),
+                  ...items.map((item) {
+                    final img = (item['image'] ?? '').toString();
+                    final unit =
+                        (item['discountPrice'] ?? item['price'] ?? 0) as num;
+                    final qty = (item['quantity'] as num?)?.toInt() ?? 1;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: img.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: img,
+                                    width: 48,
+                                    height: 48,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Container(
+                                    width: 48,
+                                    height: 48,
+                                    color: const Color(0xFFF3F3F5)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text((item['name'] ?? '').toString(),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13)),
+                                Text('Qty: $qty × LKR ${unit.toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: Colors.grey[500])),
+                              ],
+                            ),
+                          ),
+                          Text('LKR ${(unit * qty).toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w900, fontSize: 13)),
+                        ],
+                      ),
+                    );
+                  }),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Total Amount',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w900, fontSize: 15)),
+                      Text('LKR ${total.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w900, fontSize: 16)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            if (_isEligibleForCancel)
+              GlassTapScale(
+                onTap: _openCancelBottomSheet,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'CANCEL ORDER',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12.5,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.black,
+                    side: const BorderSide(color: Colors.black),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      glassRoute(const SupportScreen()),
+                    );
+                  },
+                  child: const Text(
+                    'NEED HELP? CONTACT SUPPORT →',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

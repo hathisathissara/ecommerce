@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
-import '../providers/cart_provider.dart';
 import '../providers/wishlist_provider.dart';
 import '../screens/login_screen.dart';
 import '../screens/product_detail_screen.dart';
@@ -18,66 +17,6 @@ class ProductCard extends StatelessWidget {
     required this.product,
     this.categoryOverride,
   });
-
-  void _quickAddToCart(BuildContext context) {
-    final List variants = (product['variants'] is List) ? product['variants'] : [];
-    final Map<String, dynamic>? firstVariant =
-        variants.isNotEmpty && variants[0] is Map<String, dynamic>
-            ? variants[0] as Map<String, dynamic>
-            : null;
-
-    final double price = firstVariant != null
-        ? (firstVariant['price'] as num?)?.toDouble() ?? 0
-        : (product['price'] as num?)?.toDouble() ?? 0;
-
-    final double? rawDiscount = firstVariant != null
-        ? (firstVariant['discountPrice'] as num?)?.toDouble()
-        : (product['discountPrice'] as num?)?.toDouble();
-
-    final double? discountPrice =
-        rawDiscount != null && rawDiscount > 0 && rawDiscount < price
-            ? rawDiscount
-            : null;
-
-    final List images = (product['images'] is List) ? product['images'] : [];
-    final List<String> variantDetails = [];
-    if (firstVariant?['size'] != null && firstVariant!['size'].toString().isNotEmpty) {
-      variantDetails.add(firstVariant['size'].toString());
-    }
-    if (firstVariant?['color'] != null && firstVariant!['color'].toString().isNotEmpty) {
-      variantDetails.add(firstVariant['color'].toString());
-    }
-
-    final String cartItemName = variantDetails.isNotEmpty
-        ? "${product['name']} (${variantDetails.join(' / ')})"
-        : (product['name'] ?? '').toString();
-
-    final String cartId = firstVariant != null
-        ? "${product['_id']}-${firstVariant['size'] ?? ''}-${firstVariant['color'] ?? ''}"
-        : (product['_id'] ?? '').toString();
-
-    Provider.of<CartProvider>(context, listen: false).addToCart(
-      CartItem(
-        id: cartId,
-        name: cartItemName,
-        price: price,
-        discountPrice: discountPrice,
-        image: images.isNotEmpty ? images[0].toString() : '',
-      ),
-      quantity: 1,
-    );
-
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$cartItemName added to cart'),
-        backgroundColor: Colors.black,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        duration: const Duration(milliseconds: 1400),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -273,20 +212,19 @@ class ProductCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      GestureDetector(
-                        onTap: () => _quickAddToCart(context),
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: Colors.black,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.add_shopping_cart_rounded,
-                            size: 13,
-                            color: Colors.white,
-                          ),
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                              color: Colors.black.withValues(alpha: 0.75),
+                              width: 1.2),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_forward,
+                          size: 13,
+                          color: Colors.black,
                         ),
                       ),
                     ],

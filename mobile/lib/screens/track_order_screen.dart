@@ -1,6 +1,11 @@
 // lib/screens/track_order_screen.dart
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/liquid_glass.dart';
+import 'order_detail_screen.dart';
+import 'support_screen.dart';
 
 class TrackOrderScreen extends StatefulWidget {
   final String? initialOrderId;
@@ -18,6 +23,7 @@ class TrackOrderScreen extends StatefulWidget {
 
 class _TrackOrderScreenState extends State<TrackOrderScreen> {
   final _orderIdController = TextEditingController();
+  final _phoneController = TextEditingController();
   Map<String, dynamic>? _order;
   bool _loading = false;
   String? _error;
@@ -25,15 +31,28 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialOrderId != null && widget.initialOrderId!.trim().isNotEmpty) {
+    if (widget.initialOrderId != null &&
+        widget.initialOrderId!.trim().isNotEmpty) {
       _orderIdController.text = widget.initialOrderId!.trim();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _trackOrder());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _trackOrder(skipPhone: true));
     }
   }
 
-  Future<void> _trackOrder() async {
+  Future<void> _trackOrder({bool skipPhone = false}) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
     final id = _orderIdController.text.trim();
-    if (id.isEmpty) return;
+    final phone = _phoneController.text.trim();
+    final bool isLoggedIn = auth.isLoggedIn;
+
+    if (id.isEmpty) {
+      setState(() => _error = 'Please enter your Order Number.');
+      return;
+    }
+
+    if (!skipPhone && !isLoggedIn && phone.isEmpty) {
+      setState(() => _error = 'Please enter the Phone Number used during checkout.');
+      return;
+    }
 
     setState(() {
       _loading = true;
@@ -42,30 +61,39 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     });
 
     try {
-      final result = await ApiService.trackOrder(id);
+      final result = await ApiService.trackOrder(
+        id,
+        phone: (skipPhone || isLoggedIn) ? null : phone,
+        token: auth.token,
+      );
       if (mounted) setState(() => _order = result);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+      if (mounted) {
+        setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   int _getStep(String status) {
-    if (status == 'Pending') return 1;
+    if (status == 'Pending' || status == 'Confirmed') return 1;
     if (status == 'Processing') return 2;
-    if (status == 'Shipped') return 3;
-    return 0; // Cancelled
+    if (status == 'Shipped' || status == 'Delivered') return 3;
+    return 0;
   }
 
   @override
   void dispose() {
     _orderIdController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = Provider.of<AuthProvider>(context);
+    final bool isLoggedIn = auth.isLoggedIn;
     final String status = _order?['status'] ?? '';
     final int currentStep = _getStep(status);
 
@@ -75,120 +103,228 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Track Your Order 📦',
+            'Track or Cancel Order',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 6),
           Text(
-            'Enter your Order ID below to check live delivery status.',
-            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+            isLoggedIn
+                ? 'Enter your Order Number to view live status or cancel an eligible order.'
+                : 'Enter your Order Number and Checkout Phone Number to verify and manage your order.',
+            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
           ),
           const SizedBox(height: 20),
 
-          // Search Box
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.black.withValues(alpha: 0.07)),
+            ),
+            child: Column(
+              children: [
+                TextField(
                   controller: _orderIdController,
                   decoration: InputDecoration(
-                    hintText: 'Paste Order ID here...',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    labelText: 'Order Number *',
+                    hintText: 'Order ID or last 8 characters',
+                    filled: true,
+                    fillColor: const Color(0xFFF7F7F8),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                if (!isLoggedIn) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'Checkout Phone Number *',
+                      hintText: 'e.g. 0771234567',
+                      filled: true,
+                      fillColor: const Color(0xFFF7F7F8),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _loading ? null : () => _trackOrder(),
+                    child: Text(
+                      _loading
+                          ? 'CHECKING...'
+                          : (isLoggedIn
+                              ? 'VIEW MY ORDER'
+                              : 'VERIFY & VIEW ORDER'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
                 ),
-                onPressed: _loading ? null : _trackOrder,
-                child: Text(_loading ? '...' : 'TRACK', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-              ),
-            ],
+              ],
+            ),
           ),
 
           if (_error != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(10)),
-              child: Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
 
-          // Order Details & Visual Status Timeline
           if (_order != null) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
-                border: Border.all(color: Colors.grey.shade200),
-                borderRadius: BorderRadius.circular(18),
+                border:
+                    Border.all(color: Colors.black.withValues(alpha: 0.07)),
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Hello, ${_order!['customer']?['name'] ?? 'Customer'}',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 4),
-                  Text('Order ID: ${_order!['_id']}', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-                  const Divider(height: 28),
+                  Text(
+                    'Order #${_order!['_id'].toString().substring(_order!['_id'].toString().length - 8).toUpperCase()} • ${_order!['paymentMethod'] ?? 'COD'} (${_order!['paymentStatus'] ?? 'Pending'})',
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                  ),
+                  const Divider(height: 26),
 
                   if (status == 'Cancelled')
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F5F7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: const Text(
-                        '❌ This order has been Cancelled.',
+                        'This order has been Cancelled.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                     )
                   else
                     Column(
                       children: [
-                        _buildTimelineStep(1, 'Pending ⏳', 'Order received & awaiting verification', currentStep >= 1),
-                        _buildTimelineStep(2, 'Processing ⚙️', 'Order is being packed for dispatch', currentStep >= 2),
-                        _buildTimelineStep(3, 'Shipped 🚚', 'Handed over to courier for delivery', currentStep >= 3, isLast: true),
+                        _buildTimelineStep(1, 'Pending / Confirmed',
+                            'Order received & verified', currentStep >= 1),
+                        _buildTimelineStep(2, 'Processing',
+                            'Order is being packed for dispatch',
+                            currentStep >= 2),
+                        _buildTimelineStep(3, 'Shipped / Delivered',
+                            'Handed over to courier', currentStep >= 3,
+                            isLast: true),
                       ],
                     ),
 
-                  const Divider(height: 28),
-                  const Text('ORDER ITEMS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
-                  const SizedBox(height: 10),
-                  ...((_order!['items'] as List?) ?? []).map((item) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text('• ${item['name']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                            ),
-                            Text('x${item['quantity']}', style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      )),
                   const Divider(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Total Bill', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                      const Text('Total Amount',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w900, fontSize: 15)),
                       Text(
                         'LKR ${(_order!['totalAmount'] as num? ?? 0).toStringAsFixed(0)}',
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w900, fontSize: 16),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.black,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          glassRoute(
+                            OrderDetailScreen(
+                              order: _order!,
+                              verifiedPhone: isLoggedIn
+                                  ? null
+                                  : _phoneController.text.trim(),
+                            ),
+                          ),
+                        );
+                        if (mounted &&
+                            (isLoggedIn ||
+                                _phoneController.text.trim().isNotEmpty)) {
+                          _trackOrder();
+                        }
+                      },
+                      child: Text(
+                        _order!['canCancel'] == true
+                            ? 'VIEW DETAILS / CANCEL ORDER →'
+                            : 'VIEW ORDER DETAILS →',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                  if (_order!['canCancel'] != true) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            glassRoute(const SupportScreen()),
+                          );
+                        },
+                        child: const Text(
+                          'Need help? Contact Support →',
+                          style: TextStyle(
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -199,11 +335,14 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
 
     if (widget.showAppBar) {
       return Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFF7F7F8),
         appBar: AppBar(
+          backgroundColor: Colors.white.withValues(alpha: 0.9),
+          surfaceTintColor: Colors.transparent,
           title: const Text(
-            'TRACK ORDER',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+            'TRACK / CANCEL ORDER',
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
           ),
           centerTitle: true,
         ),
@@ -214,7 +353,13 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     return content;
   }
 
-  Widget _buildTimelineStep(int stepNum, String title, String subtitle, bool isActive, {bool isLast = false}) {
+  Widget _buildTimelineStep(
+    int stepNum,
+    String title,
+    String subtitle,
+    bool isActive, {
+    bool isLast = false,
+  }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -230,13 +375,17 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
               alignment: Alignment.center,
               child: Text(
                 '$stepNum',
-                style: TextStyle(color: isActive ? Colors.white : Colors.grey[600], fontWeight: FontWeight.bold, fontSize: 12),
+                style: TextStyle(
+                  color: isActive ? Colors.white : Colors.grey[600],
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
             ),
             if (!isLast)
               Container(
                 width: 2,
-                height: 30,
+                height: 28,
                 color: isActive ? Colors.black : Colors.grey[200],
               ),
           ],
@@ -246,9 +395,17 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: isActive ? Colors.black : Colors.grey)),
-              Text(subtitle, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-              const SizedBox(height: 12),
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5,
+                  color: isActive ? Colors.black : Colors.grey,
+                ),
+              ),
+              Text(subtitle,
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+              const SizedBox(height: 10),
             ],
           ),
         ),

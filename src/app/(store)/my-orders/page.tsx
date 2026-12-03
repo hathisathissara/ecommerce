@@ -6,12 +6,20 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import CancelOrderModal from "@/components/CancelOrderModal";
 
 interface OrderType {
   _id: string;
   totalAmount: number;
   paymentMethod: string;
-  status: "Pending" | "Processing" | "Shipped" | "Cancelled";
+  paymentStatus?: "Pending" | "Completed" | "RefundPending" | "Refunded";
+  status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+  cancellation?: {
+    status: "none" | "requested" | "approved" | "rejected" | "cancelled" | "whatsapp_request";
+    reason?: string;
+    comments?: string;
+    adminNote?: string;
+  };
   createdAt: string;
   items: Array<{
     _id: string;
@@ -26,8 +34,10 @@ interface OrderType {
 const STATUS_FILTERS: Array<"All" | OrderType["status"]> = [
   "All",
   "Pending",
+  "Confirmed",
   "Processing",
   "Shipped",
+  "Delivered",
   "Cancelled",
 ];
 
@@ -38,6 +48,8 @@ export default function CustomerOrdersPage() {
   const [orders, setOrders] = useState<OrderType[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"All" | OrderType["status"]>("All");
+  const [cancelTarget, setCancelTarget] = useState<OrderType | null>(null);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -104,6 +116,12 @@ export default function CustomerOrdersPage() {
           >
             My Orders
           </Link>
+          <Link
+            href="/support"
+            className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:text-black transition"
+          >
+            Support
+          </Link>
         </div>
         <Link
           href="/products"
@@ -141,6 +159,12 @@ export default function CustomerOrdersPage() {
           </div>
         )}
       </div>
+
+      {notice && (
+        <div className="p-3.5 rounded-2xl bg-black text-white text-xs font-bold">
+          ✓ {notice}
+        </div>
+      )}
 
       {/* Status Filter Pills */}
       {orders.length > 0 && (
@@ -294,18 +318,61 @@ export default function CustomerOrdersPage() {
                 </div>
 
                 {/* Order Bottom Summary */}
-                <div className="flex flex-wrap justify-between items-center gap-2 border-t border-gray-100 pt-4 text-xs">
-                  <span className="font-semibold text-gray-500 bg-gray-50 px-3 py-1 rounded-lg border border-gray-100">
-                    {order.paymentMethod === "COD" ? "💵 Cash on Delivery" : "🏦 Bank Transfer"}
-                  </span>
-                  <span className="text-base font-black text-gray-900">
-                    Total: LKR {order.totalAmount.toLocaleString()}
-                  </span>
+                <div className="flex flex-wrap justify-between items-center gap-3 border-t border-gray-100 pt-4 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-gray-500 bg-gray-50 px-3 py-1 rounded-lg border border-gray-100">
+                      {order.paymentMethod === "COD" ? "💵 Cash on Delivery" : "🏦 Bank Transfer"} •{" "}
+                      {order.paymentStatus || "Pending"}
+                    </span>
+                    {order.cancellation?.status && order.cancellation.status !== "none" && (
+                      <span className="font-bold uppercase text-[10px] px-2.5 py-1 rounded-full bg-gray-100 text-gray-800">
+                        Cancel: {order.cancellation.status.replace("_", " ")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {(order.status === "Pending" ||
+                      order.status === "Confirmed" ||
+                      order.status === "Processing") &&
+                      order.cancellation?.status !== "requested" &&
+                      order.cancellation?.status !== "approved" &&
+                      order.cancellation?.status !== "cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(order)}
+                          className="border border-black text-black px-3.5 py-1.5 rounded-xl font-bold text-[11px] hover:bg-black hover:text-white transition"
+                        >
+                          Cancel Order
+                        </button>
+                      )}
+                    <span className="text-base font-black text-gray-900">
+                      Total: LKR {order.totalAmount.toLocaleString()}
+                    </span>
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
+      )}
+
+      {cancelTarget && (
+        <CancelOrderModal
+          orderId={cancelTarget._id}
+          isPaidBankTransfer={
+            cancelTarget.paymentMethod === "BankTransfer" &&
+            cancelTarget.paymentStatus === "Completed"
+          }
+          onClose={() => setCancelTarget(null)}
+          onSuccess={(res) => {
+            setCancelTarget(null);
+            setNotice(res.message);
+            const updated = res.order as OrderType;
+            setOrders((prev) =>
+              prev.map((o) => (o._id === updated._id ? { ...o, ...updated } : o))
+            );
+          }}
+        />
       )}
     </div>
   );

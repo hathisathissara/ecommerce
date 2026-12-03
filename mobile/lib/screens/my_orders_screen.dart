@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/liquid_glass.dart';
 import 'login_screen.dart';
+import 'order_detail_screen.dart';
 import 'track_order_screen.dart';
 
 class MyOrdersScreen extends StatefulWidget {
@@ -25,8 +27,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
   static const List<String> _filters = [
     'All',
     'Pending',
+    'Confirmed',
     'Processing',
     'Shipped',
+    'Delivered',
     'Cancelled',
   ];
 
@@ -74,16 +78,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     return _orders.where((o) => o is Map && o['status'] == _statusFilter).toList();
   }
 
-  void _openTrackOrder(String orderId) {
-    Navigator.push(
+  Future<void> _openOrderDetails(Map<String, dynamic> order) async {
+    await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => TrackOrderScreen(
-          initialOrderId: orderId,
-          showAppBar: true,
-        ),
-      ),
+      glassRoute(OrderDetailScreen(order: order)),
     );
+    if (mounted) _loadOrders();
   }
 
   @override
@@ -310,7 +310,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     }
 
     return GestureDetector(
-      onTap: () => _openTrackOrder(orderId),
+      onTap: () => _openOrderDetails(order),
       child: Container(
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(16),
@@ -442,7 +442,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Text(
-                    'Track Order →',
+                    'View / Manage →',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 11,
