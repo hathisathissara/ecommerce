@@ -99,7 +99,7 @@ class ApiService {
     }
   }
 
-  // Place final order
+  // Place final order (supports both Guest and Authenticated users)
   static Future<String> placeOrder({
     required Map<String, dynamic> customer,
     required List<Map<String, dynamic>> items,
@@ -109,10 +109,16 @@ class ApiService {
     double shippingFee = 0,
     required String paymentMethod,
     String? bankSlip,
+    String? token,
   }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
     final response = await http.post(
       Uri.parse('$baseUrl/checkout'),
-      headers: {'Content-Type': 'application/json'},
+      headers: headers,
       body: jsonEncode({
         'customer': customer,
         'items': items,
@@ -307,12 +313,14 @@ class ApiService {
     }
   }
 
-  // Update customer profile (Name, Phone, Address)
+  // Update customer profile (Name, Phone, Address, City, Postal Code)
   static Future<Map<String, dynamic>> updateProfile({
     required String token,
     required String name,
     required String phone,
     required String address,
+    String city = '',
+    String postalCode = '',
   }) async {
     final response = await http.put(
       Uri.parse('$baseUrl/auth/profile'),
@@ -324,6 +332,8 @@ class ApiService {
         'name': name,
         'phone': phone,
         'address': address,
+        'city': city,
+        'postalCode': postalCode,
       }),
     );
 
@@ -333,5 +343,87 @@ class ApiService {
     } else {
       throw Exception(data['error'] ?? 'Failed to update profile');
     }
+  }
+
+  // Fetch authenticated user's cart from database
+  static Future<List<Map<String, dynamic>>> fetchCart(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/user/cart'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['items'] is List) {
+        return (decoded['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
+      return [];
+    } else {
+      throw Exception('Failed to load cart');
+    }
+  }
+
+  // Replace authenticated user's cart in database
+  static Future<List<Map<String, dynamic>>> saveCart(
+    String token,
+    List<Map<String, dynamic>> items,
+  ) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/user/cart'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'items': items}),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['items'] is List) {
+        return (decoded['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
+      return [];
+    } else {
+      throw Exception('Failed to save cart');
+    }
+  }
+
+  // Merge guest cart into authenticated user's backend cart
+  static Future<List<Map<String, dynamic>>> mergeCart(
+    String token,
+    List<Map<String, dynamic>> items,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/user/cart'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'items': items}),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['items'] is List) {
+        return (decoded['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
+      return [];
+    } else {
+      throw Exception('Failed to merge cart');
+    }
+  }
+
+  // Clear authenticated user's backend cart
+  static Future<void> clearRemoteCart(String token) async {
+    await http.delete(
+      Uri.parse('$baseUrl/user/cart'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
   }
 }

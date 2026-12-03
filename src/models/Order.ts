@@ -8,7 +8,11 @@ const orderSchema = new Schema(
       email: { type: String, required: true },
       phone: { type: String, required: true },
       address: { type: String, required: true },
+      city: { type: String, default: "" },
+      postalCode: { type: String, default: "" },
+      notes: { type: String, default: "" },
     },
+    deliveryNotes: { type: String, default: "" },
     user: { type: Schema.Types.ObjectId, ref: "User", default: null },
     items: [
       {
@@ -31,6 +35,14 @@ const orderSchema = new Schema(
   },
   { timestamps: true }
 );
+
+if (
+  models.Order &&
+  (!models.Order.schema.path("customer.city") ||
+    !models.Order.schema.path("deliveryNotes"))
+) {
+  delete models.Order;
+}
 
 const Order = models.Order || mongoose.model("Order", orderSchema);
 export default Order;

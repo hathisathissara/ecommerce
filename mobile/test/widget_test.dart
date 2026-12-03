@@ -20,8 +20,12 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => CartProvider()),
           ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProxyProvider<AuthProvider, CartProvider>(
+            create: (_) => CartProvider(),
+            update: (_, auth, cart) =>
+                (cart ?? CartProvider())..syncWithAuth(auth.token),
+          ),
           ChangeNotifierProxyProvider<AuthProvider, WishlistProvider>(
             create: (_) => WishlistProvider(),
             update: (_, auth, wishlist) =>
@@ -32,8 +36,8 @@ void main() {
       ),
     );
 
-    // Verify the search bar and shopping bag action are displayed.
+    // Verify the search bar and shopping bag icons (AppBar + BottomNav Cart tab) are displayed.
     expect(find.byIcon(Icons.search), findsOneWidget);
-    expect(find.byIcon(Icons.shopping_bag_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.shopping_bag_outlined), findsNWidgets(2));
   });
 }

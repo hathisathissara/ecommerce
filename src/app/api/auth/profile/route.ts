@@ -26,7 +26,7 @@ export async function PUT(req: Request) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { id: string };
 
     const body = await req.json();
-    const { name, phone, address } = body;
+    const { name, phone, address, city, postalCode } = body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
@@ -40,6 +40,8 @@ export async function PUT(req: Request) {
           name: name.trim(),
           phone: typeof phone === "string" ? phone.trim() : "",
           address: typeof address === "string" ? address.trim() : "",
+          city: typeof city === "string" ? city.trim() : "",
+          postalCode: typeof postalCode === "string" ? postalCode.trim() : "",
         },
       },
       { new: true }

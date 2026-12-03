@@ -10,6 +10,8 @@ interface UserType {
   image?: string;
   phone?: string;
   address?: string;
+  city?: string;
+  postalCode?: string;
 }
 
 interface AuthContextType {

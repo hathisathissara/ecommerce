@@ -45,6 +45,8 @@ export async function POST(req: Request) {
         email: user.email,
         phone: user.phone || "",
         address: user.address || "",
+        city: user.city || "",
+        postalCode: user.postalCode || "",
         image: user.image || "",
       },
     }, { status: 200 });

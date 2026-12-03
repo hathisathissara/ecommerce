@@ -121,6 +121,8 @@ class AuthProvider with ChangeNotifier {
     required String name,
     required String phone,
     required String address,
+    String city = '',
+    String postalCode = '',
   }) async {
     if (_token == null) return;
     _isLoading = true;
@@ -131,6 +133,8 @@ class AuthProvider with ChangeNotifier {
         name: name,
         phone: phone,
         address: address,
+        city: city,
+        postalCode: postalCode,
       );
       final updatedUser = res['user'];
       await _saveSession(_token!, updatedUser);

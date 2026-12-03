@@ -16,6 +16,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   late TextEditingController _addressController;
+  late TextEditingController _cityController;
+  late TextEditingController _postalCodeController;
   bool _saving = false;
 
   @override
@@ -26,8 +28,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _nameController = TextEditingController(text: user?['name'] ?? '');
     _phoneController = TextEditingController(text: user?['phone'] ?? '');
     _addressController = TextEditingController(text: user?['address'] ?? '');
+    _cityController = TextEditingController(text: user?['city'] ?? '');
+    _postalCodeController =
+        TextEditingController(text: user?['postalCode'] ?? '');
 
-    // Refresh latest user data (phone, address) from database
+    // Refresh latest user data from database
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await auth.refreshUser();
       if (!mounted) return;
@@ -43,6 +48,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (_addressController.text.isEmpty) {
             _addressController.text = freshUser['address'] ?? '';
           }
+          if (_cityController.text.isEmpty) {
+            _cityController.text = freshUser['city'] ?? '';
+          }
+          if (_postalCodeController.text.isEmpty) {
+            _postalCodeController.text = freshUser['postalCode'] ?? '';
+          }
         });
       }
     });
@@ -53,6 +64,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _addressController.dispose();
+    _cityController.dispose();
+    _postalCodeController.dispose();
     super.dispose();
   }
 
@@ -65,12 +78,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         address: _addressController.text.trim(),
+        city: _cityController.text.trim(),
+        postalCode: _postalCodeController.text.trim(),
       );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Profile updated! Information will auto-fill on checkout.'),
+            content:
+                Text('Profile updated! Information will auto-fill on checkout.'),
             backgroundColor: Colors.black,
           ),
         );
@@ -81,7 +97,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.toString().replaceAll('Exception: ', '')),
-            backgroundColor: Colors.red,
+            backgroundColor: Colors.black,
           ),
         );
       }
@@ -96,15 +112,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String? imageUrl = user?['image'];
     final String displayName = (user?['name'] ?? 'Customer').toString();
     final String displayEmail = (user?['email'] ?? '').toString();
-    final bool hasSavedShipping = (user?['phone'] ?? '').toString().isNotEmpty &&
-        (user?['address'] ?? '').toString().isNotEmpty;
+    final bool hasSavedShipping =
+        (user?['phone'] ?? '').toString().isNotEmpty &&
+            (user?['address'] ?? '').toString().isNotEmpty &&
+            (user?['city'] ?? '').toString().isNotEmpty;
 
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: const Color(0xFFF7F7F8),
       appBar: AppBar(
         title: const Text(
           'PROFILE & ADDRESS',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+          style: TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
         ),
         centerTitle: true,
       ),
@@ -115,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Dark Header Card (matching web profile banner)
+              // Monochrome Header Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -132,12 +151,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     CircleAvatar(
                       radius: 34,
                       backgroundColor: Colors.white12,
-                      backgroundImage: (imageUrl != null && imageUrl.isNotEmpty)
-                          ? CachedNetworkImageProvider(imageUrl)
-                          : null,
+                      backgroundImage:
+                          (imageUrl != null && imageUrl.isNotEmpty)
+                              ? CachedNetworkImageProvider(imageUrl)
+                              : null,
                       child: (imageUrl == null || imageUrl.isEmpty)
                           ? Text(
-                              displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
+                              displayName.isNotEmpty
+                                  ? displayName[0].toUpperCase()
+                                  : 'U',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 26,
@@ -166,26 +188,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             displayEmail,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.grey[300], fontSize: 12),
+                            style: TextStyle(
+                                color: Colors.grey[300], fontSize: 12),
                           ),
                           const SizedBox(height: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: hasSavedShipping
-                                  ? Colors.green.withValues(alpha: 0.2)
-                                  : Colors.amber.withValues(alpha: 0.2),
+                              color: Colors.white.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: hasSavedShipping
-                                    ? Colors.green.shade300.withValues(alpha: 0.4)
-                                    : Colors.amber.shade300.withValues(alpha: 0.4),
-                              ),
+                                  color: Colors.white.withValues(alpha: 0.2)),
                             ),
                             child: Text(
-                              hasSavedShipping ? '✓ CHECKOUT READY' : 'COMPLETE SHIPPING INFO',
-                              style: TextStyle(
-                                color: hasSavedShipping ? Colors.green[200] : Colors.amber[200],
+                              hasSavedShipping
+                                  ? '✓ CHECKOUT READY'
+                                  : 'COMPLETE SHIPPING INFO',
+                              style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.6,
@@ -207,12 +228,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border:
+                      Border.all(color: Colors.black.withValues(alpha: 0.06)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Read-only Email
                     TextFormField(
                       initialValue: displayEmail,
                       enabled: false,
@@ -220,24 +241,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         labelText: 'Email Address (Account Login)',
                         prefixIcon: const Icon(Icons.lock_outline, size: 19),
                         filled: true,
-                        fillColor: Colors.grey[100],
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        fillColor: const Color(0xFFF3F3F5),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                     const SizedBox(height: 16),
-
                     TextFormField(
                       controller: _nameController,
-                      validator: (val) =>
-                          (val == null || val.trim().isEmpty) ? 'Name is required' : null,
+                      validator: (val) => (val == null || val.trim().isEmpty)
+                          ? 'Name is required'
+                          : null,
                       decoration: InputDecoration(
                         labelText: 'Full Name *',
                         prefixIcon: const Icon(Icons.person_outline),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                     const SizedBox(height: 16),
-
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
@@ -245,21 +267,54 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         labelText: 'Phone Number',
                         hintText: 'e.g. 077 123 4567',
                         prefixIcon: const Icon(Icons.phone_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                     const SizedBox(height: 16),
-
                     TextFormField(
                       controller: _addressController,
-                      maxLines: 3,
+                      maxLines: 2,
                       decoration: InputDecoration(
                         labelText: 'Default Delivery Address',
-                        hintText: 'No, Street, City, District...',
-                        helperText: 'Auto-fills automatically on checkout',
+                        hintText: 'No, Street, Apartment...',
                         prefixIcon: const Icon(Icons.location_on_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14)),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: TextFormField(
+                            controller: _cityController,
+                            decoration: InputDecoration(
+                              labelText: 'City',
+                              hintText: 'Colombo',
+                              prefixIcon:
+                                  const Icon(Icons.location_city_outlined),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            controller: _postalCodeController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'Postal Code',
+                              hintText: '00100',
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -274,18 +329,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     backgroundColor: Colors.black,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 17),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: _saving ? null : _handleSave,
                   child: _saving
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2),
                         )
                       : const Text(
                           'SAVE CHANGES',
-                          style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1),
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, letterSpacing: 1),
                         ),
                 ),
               ),

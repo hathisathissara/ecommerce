@@ -8,6 +8,7 @@ import 'signup_screen.dart';
 import 'profile_screen.dart';
 import 'my_orders_screen.dart';
 import 'track_order_screen.dart';
+import 'wishlist_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -181,12 +182,13 @@ class AccountScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // Menu Options Card
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.grey.shade200),
+                    side: BorderSide(color: Colors.grey.shade200),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
                       ListTile(
@@ -223,6 +225,38 @@ class AccountScreen extends StatelessWidget {
                           Navigator.push(
                             context,
                             MaterialPageRoute(builder: (_) => const MyOrdersScreen()),
+                          );
+                        },
+                      ),
+                      Divider(height: 1, color: Colors.grey.shade100),
+                      ListTile(
+                        leading: const Icon(Icons.favorite_border, color: Colors.black),
+                        title: const Text('My Wishlist',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        subtitle: Text(
+                          'View your saved products across web & mobile',
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
+                        ),
+                        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                backgroundColor: const Color(0xFFF7F7F8),
+                                appBar: AppBar(
+                                  title: const Text(
+                                    'WISHLIST',
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1),
+                                  ),
+                                  centerTitle: true,
+                                ),
+                                body: const WishlistScreen(),
+                              ),
+                            ),
                           );
                         },
                       ),

@@ -14,6 +14,8 @@ export default function CustomerProfilePage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -26,6 +28,8 @@ export default function CustomerProfilePage() {
       setName(user.name || "");
       setPhone(user.phone || "");
       setAddress(user.address || "");
+      setCity(user.city || "");
+      setPostalCode(user.postalCode || "");
     }
   }, [user, authLoading, router]);
 
@@ -44,7 +48,7 @@ export default function CustomerProfilePage() {
       const res = await fetch("/api/auth/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, address }),
+        body: JSON.stringify({ name, phone, address, city, postalCode }),
       });
 
       const data = await res.json();
@@ -73,7 +77,7 @@ export default function CustomerProfilePage() {
     );
   }
 
-  const hasSavedShipping = Boolean(user.phone && user.address);
+  const hasSavedShipping = Boolean(user.phone && user.address && user.city);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 min-h-screen space-y-6">
@@ -201,10 +205,38 @@ export default function CustomerProfilePage() {
               <textarea
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="No, Street, City, District..."
+                placeholder="No, Street, Apartment..."
                 rows={3}
                 className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm text-gray-900 bg-white outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
+                  City
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Colombo"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm text-gray-900 bg-white outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
+                  Postal Code
+                </label>
+                <input
+                  type="text"
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  placeholder="e.g. 00100"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm text-gray-900 bg-white outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row justify-between items-center gap-4 pt-5 border-t border-gray-100">

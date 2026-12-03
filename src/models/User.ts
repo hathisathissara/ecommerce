@@ -9,6 +9,8 @@ const userSchema = new Schema(
     image: { type: String, default: "" },
     phone: { type: String, default: "" }, // Customer phone number
     address: { type: String, default: "" }, // Customer default delivery address
+    city: { type: String, default: "" }, // Customer city
+    postalCode: { type: String, default: "" }, // Customer postal code
     wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
     provider: {
       type: String,
@@ -24,6 +26,8 @@ if (
   models.User &&
   (!models.User.schema.path("phone") ||
     !models.User.schema.path("address") ||
+    !models.User.schema.path("city") ||
+    !models.User.schema.path("postalCode") ||
     !models.User.schema.path("wishlist"))
 ) {
   delete models.User;
