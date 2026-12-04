@@ -8,7 +8,9 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   ChevronDown,
+  Check,
   CircleAlert,
+  Copy,
   CreditCard,
   MapPin,
   Package,
@@ -59,6 +61,18 @@ function OrdersContent() {
   const [expandedId, setExpandedId] = useState(initialOrder);
   const [cancelTarget, setCancelTarget] = useState<CustomerOrder | null>(null);
   const [notice, setNotice] = useState("");
+  const [copiedOrderId, setCopiedOrderId] = useState("");
+
+  const copyOrderNumber = async (orderId: string) => {
+    try {
+      await navigator.clipboard.writeText(formatOrderId(orderId));
+      setCopiedOrderId(orderId);
+      setNotice("Order number copied successfully.");
+      window.setTimeout(() => setCopiedOrderId(""), 2000);
+    } catch {
+      setError("Could not copy the order number. Please select it manually.");
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -247,9 +261,22 @@ function OrdersContent() {
                       <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400">
                         Order
                       </span>
-                      <span className="rounded-lg border border-black/5 bg-gray-50 px-2 py-0.5 font-mono text-[11px] font-bold text-gray-900">
+                      <span className="select-all rounded-lg border border-black/5 bg-gray-50 px-2 py-0.5 font-mono text-[11px] font-bold text-gray-900">
                         {formatOrderId(order._id)}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => void copyOrderNumber(order._id)}
+                        title="Copy order number"
+                        aria-label={`Copy order number ${formatOrderId(order._id)}`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-black/5 bg-white text-gray-500 transition hover:border-black hover:bg-black hover:text-white"
+                      >
+                        {copiedOrderId === order._id ? (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
                       <StatusBadge status={order.status} />
                     </div>
                     <p className="mt-1.5 text-[11px] text-gray-400">

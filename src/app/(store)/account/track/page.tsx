@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  Check,
   CircleAlert,
+  Copy,
   CreditCard,
   MapPin,
   Package,
@@ -67,7 +69,19 @@ function TrackOrderContent() {
   const [loading, setLoading] = useState(Boolean(initialOrderId));
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [copiedOrderNumber, setCopiedOrderNumber] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+
+  const copyOrderNumber = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedOrderNumber(true);
+      setNotice("Order number copied successfully.");
+      window.setTimeout(() => setCopiedOrderNumber(false), 2000);
+    } catch {
+      setError("Could not copy the order number. Please select it manually.");
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -251,9 +265,27 @@ function TrackOrderContent() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400">
                     Order number
                   </p>
-                  <p className="mt-1 font-mono text-lg font-black text-gray-950">
-                    {formatOrderId(order._id)}
-                  </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="select-all font-mono text-lg font-black text-gray-950">
+                      {formatOrderId(order._id)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void copyOrderNumber(formatOrderId(order._id))}
+                      title="Copy order number"
+                      aria-label="Copy order number"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 bg-white text-gray-600 transition hover:border-black hover:bg-black hover:text-white"
+                    >
+                      {copiedOrderNumber ? (
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                    {copiedOrderNumber && (
+                      <span className="text-[10px] font-bold text-gray-500">Copied!</span>
+                    )}
+                  </div>
                   <p className="mt-1 text-[11px] text-gray-400">
                     Placed {formatDate(order.createdAt)}
                   </p>

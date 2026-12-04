@@ -1,15 +1,18 @@
 // lib/providers/wishlist_provider.dart
 import 'package:flutter/foundation.dart';
+
 import '../services/api_service.dart';
 
 class WishlistProvider with ChangeNotifier {
   List<Map<String, dynamic>> _items = [];
   String? _authToken;
   bool _isLoading = false;
+  String? _error;
 
   List<Map<String, dynamic>> get items => _items;
   int get wishlistCount => _items.length;
   bool get isLoading => _isLoading;
+  String? get error => _error;
 
   void syncWithAuth(String? token) {
     if (_authToken == token) return;
@@ -18,6 +21,7 @@ class WishlistProvider with ChangeNotifier {
     if (token == null) {
       _items = [];
       _isLoading = false;
+      _error = null;
       notifyListeners();
     } else {
       refreshWishlist();
@@ -27,16 +31,21 @@ class WishlistProvider with ChangeNotifier {
   Future<void> refreshWishlist() async {
     if (_authToken == null) {
       _items = [];
+      _error = null;
       notifyListeners();
       return;
     }
 
     _isLoading = true;
+    _error = null;
     notifyListeners();
     try {
       _items = await ApiService.fetchWishlist(_authToken!);
-    } catch (_) {
-      // Keep current list on transient network failure
+      _error = null;
+    } catch (e) {
+      _error = e is ApiException
+          ? e.message
+          : 'We could not load your wishlist. Please try again.';
     } finally {
       _isLoading = false;
       notifyListeners();

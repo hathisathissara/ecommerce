@@ -1,13 +1,17 @@
 // lib/providers/auth_provider.dart
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../services/api_service.dart';
 
 class AuthProvider with ChangeNotifier {
   // Paste your Web Application Google Client ID from Google Cloud Console
-  static const String _webClientId = "418156032226-koogibe8trhnj8t00bisfokst7u7gfa3.apps.googleusercontent.com";
+  static const String _webClientId =
+      "418156032226-koogibe8trhnj8t00bisfokst7u7gfa3.apps.googleusercontent.com";
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: ['email', 'profile'],
@@ -17,29 +21,87 @@ class AuthProvider with ChangeNotifier {
   String? _token;
   Map<String, dynamic>? _user;
   bool _isLoading = false;
+  bool _initialized = false;
+  String? _initializationError;
+  Future<void>? _initializeFuture;
 
   String? get token => _token;
   Map<String, dynamic>? get user => _user;
   bool get isLoggedIn => _token != null && _user != null;
   bool get isLoading => _isLoading;
+  bool get isInitialized => _initialized;
+  String? get initializationError => _initializationError;
 
-  AuthProvider() {
-    _loadSession();
+  AuthProvider();
+
+  // Restore the saved session once. Network refresh happens in the background
+  // so startup can never hang indefinitely on an API request.
+  Future<void> initialize({bool force = false}) {
+    if (force) {
+      _initializeFuture = null;
+      _initialized = false;
+      _initializationError = null;
+      notifyListeners();
+    }
+    return _initializeFuture ??= _initializeSession();
   }
 
-  // Load saved JWT token and user data from phone storage
-  Future<void> _loadSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedToken = prefs.getString('lumos_token');
-    final savedUser = prefs.getString('lumos_user');
+  Future<void> _initializeSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 8),
+      );
+      final savedToken = prefs.getString('lumos_token');
+      final savedUser = prefs.getString('lumos_user');
 
-    if (savedToken != null && savedUser != null) {
-      _token = savedToken;
-      _user = jsonDecode(savedUser);
+      if (savedToken != null && savedToken.isNotEmpty && savedUser != null) {
+        try {
+          final decoded = jsonDecode(savedUser);
+          if (decoded is Map<String, dynamic>) {
+            _token = savedToken;
+            _user = decoded;
+          } else {
+            await _clearStoredSession(prefs);
+          }
+        } catch (_) {
+          await _clearStoredSession(prefs);
+        }
+      }
+      _initializationError = null;
+    } catch (_) {
+      _token = null;
+      _user = null;
+      _initializationError = 'We could not restore your saved session. Please retry or continue as a guest.';
+    } finally {
+      _initialized = true;
       notifyListeners();
-      // Sync latest profile fields (phone, address, etc.) from database
-      await refreshUser();
     }
+
+    if (_token != null) {
+      unawaited(refreshUser());
+    }
+  }
+
+  Future<void> _clearStoredSession(SharedPreferences prefs) async {
+    await prefs.remove('lumos_token');
+    await prefs.remove('lumos_user');
+    _token = null;
+    _user = null;
+  }
+
+  Future<void> continueAsGuest() async {
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 8),
+      );
+      await _clearStoredSession(prefs);
+    } catch (_) {
+      _token = null;
+      _user = null;
+    }
+    _initializationError = null;
+    _initialized = true;
+    notifyListeners();
   }
 
   // Refresh user profile from backend database
@@ -56,12 +118,21 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> _saveSession(String token, Map<String, dynamic> user) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('lumos_token', token);
-    await prefs.setString('lumos_user', jsonEncode(user));
     _token = token;
     _user = user;
+    _initialized = true;
+    _initializationError = null;
     notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 8),
+      );
+      await prefs.setString('lumos_token', token);
+      await prefs.setString('lumos_user', jsonEncode(user));
+    } catch (_) {
+      // The in-memory session still works if local persistence fails.
+    }
   }
 
   // Email & Password Login
@@ -69,7 +140,10 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      final data = await ApiService.loginCustomer(email: email, password: password);
+      final data = await ApiService.loginCustomer(
+        email: email,
+        password: password,
+      );
       await _saveSession(data['token'], data['user']);
     } finally {
       _isLoading = false;
@@ -82,7 +156,11 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      final data = await ApiService.registerCustomer(name: name, email: email, password: password);
+      final data = await ApiService.registerCustomer(
+        name: name,
+        email: email,
+        password: password,
+      );
       await _saveSession(data['token'], data['user']);
     } finally {
       _isLoading = false;
@@ -100,11 +178,14 @@ class AuthProvider with ChangeNotifier {
         return false; // User cancelled sign-in
       }
 
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
       final String? idToken = googleAuth.idToken;
 
       if (idToken == null) {
-        throw Exception("Failed to obtain Google ID Token. Check serverClientId.");
+        throw const ApiException(
+          'Google Sign-In could not be completed. Please try again.',
+        );
       }
 
       final data = await ApiService.loginWithGoogle(idToken);
@@ -116,7 +197,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-// Update user profile details in state and local storage
+  // Update user profile details in state and local storage
   Future<void> updateProfile({
     required String name,
     required String phone,
@@ -143,18 +224,22 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
   // Logout
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('lumos_token');
-    await prefs.remove('lumos_user');
-    try {
-      await _googleSignIn.signOut();
-    } catch (_) {}
     _token = null;
     _user = null;
     notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 8),
+      );
+      await _clearStoredSession(prefs);
+    } catch (_) {
+      // The user is already signed out in memory.
+    }
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
   }
-
 }

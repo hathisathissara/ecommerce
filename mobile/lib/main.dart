@@ -1,8 +1,12 @@
 // lib/main.dart
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+
 import 'providers/auth_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/wishlist_provider.dart';
@@ -15,21 +19,60 @@ import 'screens/shop_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/my_orders_screen.dart';
 import 'screens/account_screen.dart';
+import 'screens/startup_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  FlutterError.onError = FlutterError.presentError;
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    debugPrint('Uncaught platform error: $error');
+    return true;
+  };
+
+  ErrorWidget.builder = (details) {
+    final message = kDebugMode
+        ? details.exceptionAsString()
+        : 'Something went wrong while displaying this screen.';
+    return Container(
+      color: Colors.white,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Colors.black87,
+          fontSize: 14,
+          height: 1.5,
+        ),
+      ),
+    );
+  };
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProxyProvider<AuthProvider, CartProvider>(
           create: (_) => CartProvider(),
-          update: (_, auth, cart) =>
-              (cart ?? CartProvider())..syncWithAuth(auth.token),
+          update: (_, auth, cart) {
+            final provider = cart ?? CartProvider();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              provider.syncWithAuth(auth.token);
+            });
+            return provider;
+          },
         ),
         ChangeNotifierProxyProvider<AuthProvider, WishlistProvider>(
           create: (_) => WishlistProvider(),
-          update: (_, auth, wishlist) =>
-              (wishlist ?? WishlistProvider())..syncWithAuth(auth.token),
+          update: (_, auth, wishlist) {
+            final provider = wishlist ?? WishlistProvider();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              provider.syncWithAuth(auth.token);
+            });
+            return provider;
+          },
         ),
       ],
       child: const LumosStoreApp(),
@@ -61,7 +104,7 @@ class LumosStoreApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const MainNavigationScreen(),
+      home: const StartupGate(child: MainNavigationScreen()),
     );
   }
 }
@@ -135,24 +178,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         initialCategory: _selectedShopCategory,
         initialSearchQuery: _searchQuery,
       ),
-      CartScreen(
-        showAppBar: false,
-        onExploreShop: _navigateToShop,
-      ),
-      MyOrdersScreen(
-        showAppBar: false,
-        onContinueShopping: _navigateToShop,
-      ),
+      CartScreen(showAppBar: false, onExploreShop: _navigateToShop),
+      MyOrdersScreen(showAppBar: false, onContinueShopping: _navigateToShop),
       const AccountScreen(),
     ];
 
-    const List<String> tabTitles = [
-      '',
-      'SHOP',
-      'CART',
-      'MY ORDERS',
-      'PROFILE',
-    ];
+    const List<String> tabTitles = ['', 'SHOP', 'CART', 'MY ORDERS', 'PROFILE'];
     final bool showTitleHeader = _currentIndex != 0;
 
     return Scaffold(
@@ -176,7 +207,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 child: GlassSurface(
                   borderRadius: 16,
                   opacity: 0.72,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   child: Row(
                     children: [
                       Icon(Icons.search, size: 18, color: Colors.grey[700]),
@@ -207,10 +241,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     IconButton(
                       icon: const Icon(Icons.shopping_bag_outlined),
                       onPressed: () {
-                        Navigator.push(
-                          context,
-                          glassRoute(const CartScreen()),
-                        );
+                        Navigator.push(context, glassRoute(const CartScreen()));
                       },
                     ),
                     if (cart.cartCount > 0)
@@ -228,7 +259,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 shape: BoxShape.circle,
                               ),
                               constraints: const BoxConstraints(
-                                  minWidth: 16, minHeight: 16),
+                                minWidth: 16,
+                                minHeight: 16,
+                              ),
                               child: Text(
                                 '${cart.cartCount}',
                                 style: const TextStyle(
@@ -357,7 +390,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       top: -4,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 1),
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black,
                           borderRadius: BorderRadius.circular(10),
@@ -383,6 +418,113 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   fontSize: 10,
                   fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
                   color: selected ? Colors.black : Colors.grey[500],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeErrorView extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onShopTap;
+
+  const _HomeErrorView({
+    required this.message,
+    required this.onRetry,
+    required this.onShopTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 30,
+                  color: Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'THE STORE IS OUT OF REACH',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: Colors.grey[700],
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.black,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  onPressed: onRetry,
+                  child: const Text(
+                    'TRY AGAIN',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.black,
+                    side: BorderSide(
+                      color: Colors.black.withValues(alpha: 0.16),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  onPressed: onShopTap,
+                  child: const Text(
+                    'BROWSE SHOP',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -423,7 +565,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _homeData = ApiService.fetchHomeData();
     _bannerTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || _bannerCount <= 1 || !_bannerController.hasClients) return;
+      if (!mounted || _bannerCount <= 1 || !_bannerController.hasClients) {
+        return;
+      }
       final nextIndex = (_currentBannerIndex + 1) % _bannerCount;
       _bannerController.animateToPage(
         nextIndex,
@@ -438,6 +582,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _bannerTimer?.cancel();
     _bannerController.dispose();
     super.dispose();
+  }
+
+  void _reloadHome() {
+    setState(() {
+      _homeData = ApiService.fetchHomeData();
+    });
   }
 
   void _handleBannerTap(
@@ -478,16 +628,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (path.startsWith('/products/')) {
-      final String slugOrId =
-          path.replaceFirst('/products/', '').split('/').first;
+      final String slugOrId = path
+          .replaceFirst('/products/', '')
+          .split('/')
+          .first;
       for (final p in allHomeProducts) {
         if (p is Map<String, dynamic> &&
             (p['slug']?.toString().toLowerCase() == slugOrId ||
                 p['_id']?.toString().toLowerCase() == slugOrId)) {
-          Navigator.push(
-            context,
-            glassRoute(ProductDetailScreen(product: p)),
-          );
+          Navigator.push(context, glassRoute(ProductDetailScreen(product: p)));
           return;
         }
       }
@@ -506,10 +655,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (path.contains('cart')) {
-      Navigator.push(
-        context,
-        glassRoute(const CartScreen()),
-      );
+      Navigator.push(context, glassRoute(const CartScreen()));
       return;
     }
   }
@@ -539,9 +685,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         } else if (snapshot.hasError) {
-          return Center(child: Text('Error: ${snapshot.error}'));
+          return _HomeErrorView(
+            message: snapshot.error is ApiException
+                ? snapshot.error.toString()
+                : 'We could not load the store right now. Please try again.',
+            onRetry: _reloadHome,
+            onShopTap: widget.onShopTap,
+          );
         } else if (!snapshot.hasData) {
-          return const Center(child: Text('No store data available.'));
+          return _HomeErrorView(
+            message: 'The store is not available right now. Please try again.',
+            onRetry: _reloadHome,
+            onShopTap: widget.onShopTap,
+          );
         }
 
         final data = snapshot.data!;
@@ -582,23 +738,40 @@ class _HomeScreenState extends State<HomeScreen> {
                               },
                               itemBuilder: (context, index) {
                                 final banner = banners[index];
+                                final bannerImage = (banner['image'] ?? '')
+                                    .toString();
                                 return GestureDetector(
-                                  onTap: () => _handleBannerTap(
-                                    banner,
-                                    categories,
-                                    [
-                                      ...flashOffers,
-                                      ...bestSellers,
-                                      ...newArrivals
-                                    ],
-                                  ),
-                                  child: CachedNetworkImage(
-                                    imageUrl: banner['image'],
-                                    fit: BoxFit.cover,
-                                    width: double.infinity,
-                                    placeholder: (context, url) =>
-                                        const GlassSkeleton(height: 210),
-                                  ),
+                                  onTap: () =>
+                                      _handleBannerTap(banner, categories, [
+                                        ...flashOffers,
+                                        ...bestSellers,
+                                        ...newArrivals,
+                                      ]),
+                                  child: bannerImage.isEmpty
+                                      ? Container(
+                                          color: Colors.black12,
+                                          alignment: Alignment.center,
+                                          child: const Icon(
+                                            Icons.image_outlined,
+                                            color: Colors.black38,
+                                          ),
+                                        )
+                                      : CachedNetworkImage(
+                                          imageUrl: bannerImage,
+                                          fit: BoxFit.cover,
+                                          width: double.infinity,
+                                          placeholder: (context, url) =>
+                                              const GlassSkeleton(height: 210),
+                                          errorWidget: (context, url, error) =>
+                                              Container(
+                                                color: Colors.black12,
+                                                alignment: Alignment.center,
+                                                child: const Icon(
+                                                  Icons.image_outlined,
+                                                  color: Colors.black38,
+                                                ),
+                                              ),
+                                        ),
                                 );
                               },
                             ),
@@ -610,7 +783,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 blur: 12,
                                 borderRadius: 20,
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
                                 child: Text(
                                   '${(_currentBannerIndex < banners.length ? _currentBannerIndex : 0) + 1} / ${banners.length}',
                                   style: const TextStyle(
@@ -639,9 +814,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Text(
                         'CATEGORIES',
                         style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
-                            letterSpacing: 1.2),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                          letterSpacing: 1.2,
+                        ),
                       ),
                       GestureDetector(
                         onTap: widget.onShopTap,
@@ -666,8 +842,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemCount: categories.length,
                     itemBuilder: (context, index) {
                       final cat = categories[index];
+                      final categoryImage = (cat['image'] ?? '').toString();
                       return GlassTapScale(
-                        onTap: () => widget.onCategoryTap(cat['name']),
+                        onTap: () => widget.onCategoryTap(
+                          (cat['name'] ?? '').toString(),
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.only(right: 14),
                           child: Column(
@@ -677,20 +856,33 @@ class _HomeScreenState extends State<HomeScreen> {
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                      color: Colors.black.withValues(alpha: 0.12)),
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                  ),
                                 ),
                                 child: CircleAvatar(
                                   radius: 30,
                                   backgroundColor: Colors.white,
-                                  backgroundImage:
-                                      CachedNetworkImageProvider(cat['image']),
+                                  backgroundImage: categoryImage.isEmpty
+                                      ? null
+                                      : CachedNetworkImageProvider(
+                                          categoryImage,
+                                        ),
+                                  child: categoryImage.isEmpty
+                                      ? const Icon(
+                                          Icons.category_outlined,
+                                          size: 22,
+                                          color: Colors.black45,
+                                        )
+                                      : null,
                                 ),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                cat['name'],
+                                (cat['name'] ?? '').toString(),
                                 style: const TextStyle(
-                                    fontSize: 11, fontWeight: FontWeight.w700),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ],
                           ),
@@ -727,9 +919,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       'BEST SELLERS',
                       style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 13,
-                          letterSpacing: 1.2),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                        letterSpacing: 1.2,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -744,9 +937,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Text(
                     'NEW ARRIVALS',
                     style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                        letterSpacing: 1.2),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),

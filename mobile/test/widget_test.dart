@@ -8,6 +8,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ecommerce_app/main.dart';
 import 'package:ecommerce_app/providers/auth_provider.dart';
@@ -16,7 +17,10 @@ import 'package:ecommerce_app/providers/wishlist_provider.dart';
 import 'package:ecommerce_app/screens/checkout_screen.dart';
 
 void main() {
-  testWidgets('LumosStoreApp renders search bar smoke test', (WidgetTester tester) async {
+  testWidgets('LumosStoreApp renders search bar smoke test', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
     // Build our app and trigger a frame.
     await tester.pumpWidget(
       MultiProvider(
@@ -37,12 +41,19 @@ void main() {
       ),
     );
 
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
     // Verify the search bar and shopping bag icons (AppBar + BottomNav Cart tab) are displayed.
     expect(find.byIcon(Icons.search), findsOneWidget);
     expect(find.byIcon(Icons.shopping_bag_outlined), findsNWidgets(2));
+
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('CheckoutScreen renders contact form and compact bottom bar', (WidgetTester tester) async {
+  testWidgets('CheckoutScreen renders contact form and compact bottom bar', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -61,7 +72,9 @@ void main() {
     expect(find.text('Email Address *'), findsOneWidget);
     expect(find.text('CONTINUE →'), findsOneWidget);
 
-    final buttonSize = tester.getSize(find.widgetWithText(ElevatedButton, 'CONTINUE →'));
+    final buttonSize = tester.getSize(
+      find.widgetWithText(ElevatedButton, 'CONTINUE →'),
+    );
     expect(buttonSize.height, equals(50.0));
   });
 }

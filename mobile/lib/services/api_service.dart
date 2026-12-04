@@ -1,61 +1,160 @@
 // lib/services/api_service.dart
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  final String message;
+  final bool isNetworkError;
+
+  const ApiException(this.message, {this.isNetworkError = false});
+
+  @override
+  String toString() => message;
+}
 
 class ApiService {
   static const String baseUrl = "https://lumosstore.vercel.app/api";
+  static const Duration requestTimeout = Duration(seconds: 15);
+
+  static Future<http.Response> _send(Future<http.Response> request) async {
+    try {
+      return await request.timeout(requestTimeout);
+    } on TimeoutException {
+      throw const ApiException(
+        'The server is taking too long to respond. Please check your connection and try again.',
+        isNetworkError: true,
+      );
+    } on SocketException {
+      throw const ApiException(
+        'No internet connection. Please connect to the internet and try again.',
+        isNetworkError: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'Unable to reach the store. Please check your connection and try again.',
+        isNetworkError: true,
+      );
+    }
+  }
+
+  static Future<http.StreamedResponse> _sendStream(
+    Future<http.StreamedResponse> request,
+  ) async {
+    try {
+      return await request.timeout(requestTimeout);
+    } on TimeoutException {
+      throw const ApiException(
+        'The upload is taking too long. Please check your connection and try again.',
+        isNetworkError: true,
+      );
+    } on SocketException {
+      throw const ApiException(
+        'No internet connection. Please connect to the internet and try again.',
+        isNetworkError: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'Unable to reach the store. Please check your connection and try again.',
+        isNetworkError: true,
+      );
+    }
+  }
+
+  static Future<http.Response> _get(Uri url, {Map<String, String>? headers}) {
+    return _send(http.get(url, headers: headers));
+  }
+
+  static Future<http.Response> _post(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+  }) {
+    return _send(http.post(url, headers: headers, body: body));
+  }
+
+  static Future<http.Response> _put(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+  }) {
+    return _send(http.put(url, headers: headers, body: body));
+  }
+
+  static Future<http.Response> _delete(
+    Uri url, {
+    Map<String, String>? headers,
+  }) {
+    return _send(http.delete(url, headers: headers));
+  }
+
+  static dynamic _decode(http.Response response) {
+    if (response.body.trim().isEmpty) {
+      return <String, dynamic>{};
+    }
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw const ApiException(
+        'The server returned an invalid response. Please try again.',
+      );
+    }
+  }
 
   // Fetch all home screen data in one request
   static Future<Map<String, dynamic>> fetchHomeData() async {
-    final response = await http.get(Uri.parse('$baseUrl/mobile/home'));
+    final response = await _get(Uri.parse('$baseUrl/mobile/home'));
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
+      final data = _decode(response);
+      if (data is Map<String, dynamic>) return data;
+      throw const ApiException('The store returned an unexpected response.');
     } else {
-      throw Exception('Failed to load store data');
+      throw const ApiException('Failed to load store data. Please try again.');
     }
   }
 
   // Fetch all products with populated category and brand
   static Future<List<dynamic>> fetchAllProducts() async {
-    var response = await http.get(Uri.parse('$baseUrl/admin/products?limit=1000'));
+    var response = await _get(Uri.parse('$baseUrl/admin/products?limit=1000'));
     if (response.statusCode != 200) {
-      response = await http.get(Uri.parse('$baseUrl/products'));
+      response = await _get(Uri.parse('$baseUrl/products'));
     }
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is List) return decoded;
       if (decoded is Map && decoded['products'] is List) {
         return decoded['products'] as List<dynamic>;
       }
       return [];
     } else {
-      throw Exception('Failed to load products');
+      throw ApiException('Failed to load products');
     }
   }
 
   // Fetch all categories
   static Future<List<dynamic>> fetchCategories() async {
-    final response = await http.get(Uri.parse('$baseUrl/admin/categories'));
+    final response = await _get(Uri.parse('$baseUrl/admin/categories'));
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is List) return decoded;
       return [];
     } else {
-      throw Exception('Failed to load categories');
+      throw ApiException('Failed to load categories');
     }
   }
 
   // Fetch store settings
   static Future<Map<String, dynamic>> fetchSettings() async {
-    final response = await http.get(Uri.parse('$baseUrl/settings'));
+    final response = await _get(Uri.parse('$baseUrl/settings'));
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
+      return _decode(response);
     } else {
-      throw Exception('Failed to load store settings');
+      throw ApiException('Failed to load store settings');
     }
   }
 
@@ -65,7 +164,7 @@ class ApiService {
     required double totalAmount,
     required String email,
   }) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/coupons/validate'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
@@ -75,27 +174,32 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Invalid coupon');
+      throw ApiException(data['error'] ?? 'Invalid coupon');
     }
   }
 
   // Upload bank slip image to Cloudinary
   static Future<String> uploadBankSlip(File imageFile) async {
-    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/admin/upload'));
-    request.files.add(await http.MultipartFile.fromPath('file', imageFile.path));
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/admin/upload'),
+    );
+    request.files.add(
+      await http.MultipartFile.fromPath('file', imageFile.path),
+    );
 
-    final streamedResponse = await request.send();
+    final streamedResponse = await _sendStream(request.send());
     final response = await http.Response.fromStream(streamedResponse);
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      final data = _decode(response);
       return data['url'];
     } else {
-      throw Exception('Bank slip upload failed');
+      throw ApiException('Bank slip upload failed');
     }
   }
 
@@ -116,7 +220,7 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
 
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/checkout'),
       headers: headers,
       body: jsonEncode({
@@ -131,11 +235,11 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 201) {
       return data['orderId'];
     } else {
-      throw Exception(data['error'] ?? 'Failed to place order');
+      throw ApiException(data['error'] ?? 'Failed to place order');
     }
   }
 
@@ -151,7 +255,7 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
 
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/orders/track'),
       headers: headers,
       body: jsonEncode({
@@ -161,11 +265,43 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Order not found');
+      throw ApiException(data['error'] ?? 'Order not found');
+    }
+  }
+
+  // Verify an order number and load limited, ownership-checked order details.
+  // Authenticated users are verified via their token; guests must also supply
+  // the checkout phone number. Returns eligibility for cancellation.
+  static Future<Map<String, dynamic>> verifyOrder({
+    required String orderNumber,
+    String? phone,
+    String? token,
+  }) async {
+    final bool hasPhone = phone != null && phone.trim().isNotEmpty;
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    final response = await _post(
+      Uri.parse('$baseUrl/orders/verify'),
+      headers: headers,
+      body: jsonEncode({
+        'orderNumber': orderNumber.trim(),
+        if (hasPhone) 'phone': phone.trim(),
+      }),
+    );
+
+    final data = _decode(response);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw ApiException(data['error'] ??
+          'Order not found. Please check your order number and try again.');
     }
   }
 
@@ -182,7 +318,7 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
 
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/orders/cancel'),
       headers: headers,
       body: jsonEncode({
@@ -193,11 +329,11 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Failed to cancel order');
+      throw ApiException(data['error'] ?? 'Failed to cancel order');
     }
   }
 
@@ -214,7 +350,7 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
 
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/orders/whatsapp-cancel-request'),
       headers: headers,
       body: jsonEncode({
@@ -225,11 +361,11 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Failed to prepare WhatsApp request');
+      throw ApiException(data['error'] ?? 'Failed to prepare WhatsApp request');
     }
   }
 
@@ -240,14 +376,16 @@ class ApiService {
       return {'products': [], 'categories': []};
     }
 
-    final response = await http.get(
-      Uri.parse('$baseUrl/products/search?q=${Uri.encodeQueryComponent(trimmed)}'),
+    final response = await _get(
+      Uri.parse(
+        '$baseUrl/products/search?q=${Uri.encodeQueryComponent(trimmed)}',
+      ),
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
+      return _decode(response);
     } else {
-      throw Exception('Search failed');
+      throw ApiException('Search failed');
     }
   }
 
@@ -256,17 +394,17 @@ class ApiService {
     required String email,
     required String password,
   }) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/mobile/auth/login'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'email': email, 'password': password}),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Login failed');
+      throw ApiException(data['error'] ?? 'Login failed');
     }
   }
 
@@ -276,48 +414,47 @@ class ApiService {
     required String email,
     required String password,
   }) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/auth/register'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'name': name, 'email': email, 'password': password}),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 201) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Registration failed');
+      throw ApiException(data['error'] ?? 'Registration failed');
     }
   }
 
   // Verify Google ID Token with Next.js backend
   static Future<Map<String, dynamic>> loginWithGoogle(String idToken) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/mobile/auth/social'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'provider': 'google', 'idToken': idToken}),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Google Sign-In failed');
+      throw ApiException(data['error'] ?? 'Google Sign-In failed');
     }
   }
 
   // Fetch current logged-in user profile from database
   static Future<Map<String, dynamic>?> fetchProfile(String token) async {
-    final response = await http.get(
+    final response = await _get(
       Uri.parse('$baseUrl/auth/me'),
-      headers: {
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Authorization': 'Bearer $token'},
     );
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data is Map<String, dynamic> && data['user'] is Map<String, dynamic>) {
+      final data = _decode(response);
+      if (data is Map<String, dynamic> &&
+          data['user'] is Map<String, dynamic>) {
         return data['user'] as Map<String, dynamic>;
       }
     }
@@ -326,33 +463,29 @@ class ApiService {
 
   // Fetch logged-in user's order history
   static Future<List<dynamic>> fetchUserOrders(String token) async {
-    final response = await http.get(
+    final response = await _get(
       Uri.parse('$baseUrl/user/orders'),
-      headers: {
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Authorization': 'Bearer $token'},
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is List) return decoded;
       return [];
     } else {
-      throw Exception('Failed to load your orders');
+      throw ApiException('Failed to load your orders');
     }
   }
 
   // Fetch logged-in user's wishlist from database
   static Future<List<Map<String, dynamic>>> fetchWishlist(String token) async {
-    final response = await http.get(
+    final response = await _get(
       Uri.parse('$baseUrl/user/wishlist'),
-      headers: {
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Authorization': 'Bearer $token'},
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is Map && decoded['wishlist'] is List) {
         return (decoded['wishlist'] as List)
             .whereType<Map<String, dynamic>>()
@@ -360,7 +493,7 @@ class ApiService {
       }
       return [];
     } else {
-      throw Exception('Failed to load wishlist');
+      throw ApiException('Failed to load wishlist');
     }
   }
 
@@ -369,7 +502,7 @@ class ApiService {
     String token,
     String productId,
   ) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/user/wishlist'),
       headers: {
         'Content-Type': 'application/json',
@@ -379,7 +512,7 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is Map && decoded['wishlist'] is List) {
         return (decoded['wishlist'] as List)
             .whereType<Map<String, dynamic>>()
@@ -387,7 +520,7 @@ class ApiService {
       }
       return [];
     } else {
-      throw Exception('Failed to update wishlist');
+      throw ApiException('Failed to update wishlist');
     }
   }
 
@@ -400,7 +533,7 @@ class ApiService {
     String city = '',
     String postalCode = '',
   }) async {
-    final response = await http.put(
+    final response = await _put(
       Uri.parse('$baseUrl/auth/profile'),
       headers: {
         'Content-Type': 'application/json',
@@ -415,23 +548,23 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
     if (response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['error'] ?? 'Failed to update profile');
+      throw ApiException(data['error'] ?? 'Failed to update profile');
     }
   }
 
   // Fetch authenticated user's cart from database
   static Future<List<Map<String, dynamic>>> fetchCart(String token) async {
-    final response = await http.get(
+    final response = await _get(
       Uri.parse('$baseUrl/user/cart'),
       headers: {'Authorization': 'Bearer $token'},
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is Map && decoded['items'] is List) {
         return (decoded['items'] as List)
             .whereType<Map<String, dynamic>>()
@@ -439,7 +572,7 @@ class ApiService {
       }
       return [];
     } else {
-      throw Exception('Failed to load cart');
+      throw ApiException('Failed to load cart');
     }
   }
 
@@ -448,7 +581,7 @@ class ApiService {
     String token,
     List<Map<String, dynamic>> items,
   ) async {
-    final response = await http.put(
+    final response = await _put(
       Uri.parse('$baseUrl/user/cart'),
       headers: {
         'Content-Type': 'application/json',
@@ -458,7 +591,7 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is Map && decoded['items'] is List) {
         return (decoded['items'] as List)
             .whereType<Map<String, dynamic>>()
@@ -466,7 +599,7 @@ class ApiService {
       }
       return [];
     } else {
-      throw Exception('Failed to save cart');
+      throw ApiException('Failed to save cart');
     }
   }
 
@@ -475,7 +608,7 @@ class ApiService {
     String token,
     List<Map<String, dynamic>> items,
   ) async {
-    final response = await http.post(
+    final response = await _post(
       Uri.parse('$baseUrl/user/cart'),
       headers: {
         'Content-Type': 'application/json',
@@ -485,7 +618,7 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decode(response);
       if (decoded is Map && decoded['items'] is List) {
         return (decoded['items'] as List)
             .whereType<Map<String, dynamic>>()
@@ -493,13 +626,13 @@ class ApiService {
       }
       return [];
     } else {
-      throw Exception('Failed to merge cart');
+      throw ApiException('Failed to merge cart');
     }
   }
 
   // Clear authenticated user's backend cart
   static Future<void> clearRemoteCart(String token) async {
-    await http.delete(
+    await _delete(
       Uri.parse('$baseUrl/user/cart'),
       headers: {'Authorization': 'Bearer $token'},
     );

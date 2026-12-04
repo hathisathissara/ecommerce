@@ -1,4 +1,5 @@
 // lib/screens/order_detail_screen.dart
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -58,6 +59,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         cancelStatus == 'approved' ||
         cancelStatus == 'cancelled';
     return eligibleStatus && !alreadyCancelledOrRequested;
+  }
+
+  void _copyOrderNumber(String value) {
+    Clipboard.setData(ClipboardData(text: value));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Order number copied successfully'),
+        backgroundColor: Colors.black,
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   void _openCancelBottomSheet() {
@@ -394,6 +406,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Text('ORDER NUMBER',
+                          style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.grey[500])),
+                      const SizedBox(width: 8),
+                      Text(
+                        '#$shortId',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'monospace',
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () => _copyOrderNumber('#$shortId'),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F3F5),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                                color: Colors.black.withValues(alpha: 0.06)),
+                          ),
+                          child: const Icon(Icons.copy_rounded, size: 14),
                         ),
                       ),
                     ],

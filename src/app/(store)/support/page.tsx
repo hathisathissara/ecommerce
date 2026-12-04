@@ -4,21 +4,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import OrderCancellationAssistant from "@/components/OrderCancellationAssistant";
 
-const CANCELLATION_REASONS = [
-  "Ordered by mistake",
-  "Found a better price",
-  "Delivery takes too long",
-  "Ordered the wrong product",
-  "Changed my mind",
-  "Other",
-];
-
-interface UserOrderSummary {
-  _id: string;
-  status: string;
-  totalAmount: number;
-  customer: { name: string; phone: string };
+interface SettingsResponse {
+  whatsappNumber?: string;
+  contactEmail?: string;
 }
 
 export default function SupportPage() {
@@ -26,29 +16,20 @@ export default function SupportPage() {
   const [sellerWa, setSellerWa] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [loadingSettings, setLoadingSettings] = useState(true);
-
-  // WhatsApp Cancellation Request State
-  const [userOrders, setUserOrders] = useState<UserOrderSummary[]>([]);
-  const [orderId, setOrderId] = useState("");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [reason, setReason] = useState(CANCELLATION_REASONS[0]);
-  const [message, setMessage] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const loadSettings = async () => {
       try {
         const res = await fetch("/api/settings");
         if (res.ok) {
-          const data = await res.json();
+          const data: SettingsResponse = await res.json();
           const cleaned = String(data.whatsappNumber || "").replace(/[^\d]/g, "");
           setSellerWa(cleaned);
           setContactEmail(data.contactEmail || "");
         }
       } catch {
-        // ignore
+        // The cancellation assistant still works without the quick-chat card.
       } finally {
         setLoadingSettings(false);
       }
@@ -56,78 +37,14 @@ export default function SupportPage() {
     loadSettings();
   }, []);
 
-  useEffect(() => {
-    if (!user) return;
-    const loadOrders = async () => {
-      try {
-        const res = await fetch("/api/user/orders");
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) {
-            setUserOrders(data);
-            if (data.length > 0 && !orderId) {
-              setOrderId(data[0]._id);
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    };
-    loadOrders();
-  }, [user, orderId]);
-
   const handleDirectWhatsApp = () => {
+    setError("");
     if (!sellerWa || sellerWa.length < 8) {
       setError("Seller WhatsApp number is currently unavailable.");
       return;
     }
     const text = encodeURIComponent("Hello, I need assistance with my order at The Lumos Store.");
     window.open(`https://wa.me/${sellerWa}?text=${text}`, "_blank", "noopener,noreferrer");
-  };
-
-  const handleWhatsAppCancelSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setNotice("");
-
-    if (!orderId.trim()) {
-      setError("Please enter or select your Order Number.");
-      return;
-    }
-
-    if (!user && !phone.trim()) {
-      setError("Please enter the Phone Number used during checkout.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/orders/whatsapp-cancel-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: orderId.trim(),
-          phone: phone.trim(),
-          reason,
-          message: message.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Unable to verify order details.");
-        return;
-      }
-
-      setNotice(
-        "WhatsApp message prepared. Remember: sending the message does not automatically cancel your order until the seller reviews and approves it."
-      );
-      window.open(data.whatsappUrl, "_blank", "noopener,noreferrer");
-    } catch {
-      setError("Something went wrong. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (
@@ -213,117 +130,14 @@ export default function SupportPage() {
         </Link>
       </div>
 
-      {/* Request Order Cancellation via WhatsApp */}
-      <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 space-y-5">
-        <div className="border-b border-gray-100 pb-4">
-          <h2 className="text-lg font-black text-gray-900">
-            Request Order Cancellation via WhatsApp
-          </h2>
-          <p className="text-xs text-gray-500 mt-1">
-            We verify your order from the database and pre-fill a WhatsApp cancellation request.
-            Opening WhatsApp does <strong>not</strong> automatically cancel your order.
-          </p>
+      {error && (
+        <div className="p-3 rounded-xl bg-black/5 border border-black/15 text-xs font-semibold text-gray-900">
+          ⚠️ {error}
         </div>
+      )}
 
-        <form onSubmit={handleWhatsAppCancelSubmit} className="space-y-4">
-          {user && userOrders.length > 0 ? (
-            <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-                Select Your Order *
-              </label>
-              <select
-                value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm bg-white outline-none focus:border-black"
-              >
-                {userOrders.map((o) => (
-                  <option key={o._id} value={o._id}>
-                    #{o._id.slice(-8).toUpperCase()} — {o.status} (LKR {o.totalAmount.toLocaleString()})
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-                  Order Number *
-                </label>
-                <input
-                  type="text"
-                  value={orderId}
-                  onChange={(e) => setOrderId(e.target.value)}
-                  placeholder="Order ID or last 8 chars"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-black"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-                  Checkout Phone Number *
-                </label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. 0771234567"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-black"
-                  required
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-              Cancellation Reason *
-            </label>
-            <select
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm bg-white outline-none focus:border-black"
-            >
-              {CANCELLATION_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-              Additional Message (Optional)
-            </label>
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={3}
-              placeholder="Any extra details for the seller..."
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-black"
-            />
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-black/5 border border-black/15 text-xs font-semibold text-gray-900">
-              ⚠️ {error}
-            </div>
-          )}
-          {notice && (
-            <div className="p-3 rounded-xl bg-gray-100 border border-black/15 text-xs font-semibold text-gray-900">
-              ✓ {notice}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting || loadingSettings}
-            className="w-full bg-black text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition disabled:opacity-50"
-          >
-            {submitting ? "Verifying Order..." : "Send Request via WhatsApp"}
-          </button>
-        </form>
-      </div>
+      {/* Request Order Cancellation via WhatsApp */}
+      <OrderCancellationAssistant />
     </div>
   );
 }

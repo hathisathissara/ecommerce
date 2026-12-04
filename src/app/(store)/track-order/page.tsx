@@ -4,6 +4,7 @@
 import { useState, useEffect, Suspense, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Check, Copy } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import CancelOrderModal from "@/components/CancelOrderModal";
 
@@ -44,7 +45,19 @@ function TrackOrderContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [copiedOrderNumber, setCopiedOrderNumber] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+
+  const copyOrderNumber = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedOrderNumber(true);
+      setNotice("Order number copied successfully.");
+      window.setTimeout(() => setCopiedOrderNumber(false), 2000);
+    } catch {
+      setError("Could not copy the order number. Please select it manually.");
+    }
+  };
 
   const performTrack = useCallback(
     async (targetId: string, targetPhone: string, loggedIn: boolean) => {
@@ -89,12 +102,11 @@ function TrackOrderContent() {
   );
 
   useEffect(() => {
-    if (initialOrderId) {
-      setOrderId(initialOrderId);
-      if (!authLoading && user) {
-        performTrack(initialOrderId, "", true);
-      }
-    }
+    if (!initialOrderId || authLoading || !user) return;
+    const timer = window.setTimeout(() => {
+      performTrack(initialOrderId, "", true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [initialOrderId, authLoading, user, performTrack]);
 
   const handleTrack = async (e: React.FormEvent) => {
@@ -192,9 +204,32 @@ function TrackOrderContent() {
             <div className="flex flex-wrap justify-between items-start gap-3 border-b border-gray-100 pb-4">
               <div>
                 <p className="text-xs font-bold text-gray-400 uppercase">Order Number</p>
-                <p className="text-lg font-black text-gray-900 font-mono">
-                  #{order._id.slice(-8).toUpperCase()}
-                </p>
+                <div className="flex items-center gap-2">
+                  <p
+                    className="select-all font-mono text-lg font-black text-gray-900"
+                    title="Select or copy the order number"
+                  >
+                    #{order._id.slice(-8).toUpperCase()}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyOrderNumber(`#${order._id.slice(-8).toUpperCase()}`)
+                    }
+                    title="Copy order number"
+                    aria-label="Copy order number"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 bg-white text-gray-600 transition hover:border-black hover:bg-black hover:text-white"
+                  >
+                    {copiedOrderNumber ? (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                  {copiedOrderNumber && (
+                    <span className="text-[10px] font-bold text-gray-500">Copied!</span>
+                  )}
+                </div>
                 <p className="text-xs text-gray-400 mt-0.5">
                   Placed on {new Date(order.createdAt).toLocaleDateString()}
                 </p>

@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
 import '../providers/wishlist_provider.dart';
 import '../screens/login_screen.dart';
@@ -12,26 +13,28 @@ class ProductCard extends StatelessWidget {
   final Map<String, dynamic> product;
   final String? categoryOverride;
 
-  const ProductCard({
-    super.key,
-    required this.product,
-    this.categoryOverride,
-  });
+  const ProductCard({super.key, required this.product, this.categoryOverride});
 
   @override
   Widget build(BuildContext context) {
     final num regularPrice = (product['price'] as num?) ?? 0;
-    final bool hasDiscount = product['discountPrice'] is num &&
+    final bool hasDiscount =
+        product['discountPrice'] is num &&
         (product['discountPrice'] as num) > 0 &&
         (product['discountPrice'] as num) < regularPrice;
-    final num displayPrice =
-        hasDiscount ? (product['discountPrice'] as num) : regularPrice;
+    final num displayPrice = hasDiscount
+        ? (product['discountPrice'] as num)
+        : regularPrice;
     final int discountPercent = hasDiscount && regularPrice > 0
         ? (((regularPrice - displayPrice) / regularPrice) * 100).round()
         : 0;
 
     final List images = (product['images'] is List) ? product['images'] : [];
-    final String categoryName = categoryOverride ??
+    final String imageUrl = images.isNotEmpty
+        ? (images[0] ?? '').toString()
+        : '';
+    final String categoryName =
+        categoryOverride ??
         (product['category'] is Map
             ? (product['category']['name'] ?? '').toString()
             : '');
@@ -79,15 +82,30 @@ class ProductCard extends StatelessWidget {
                 children: [
                   Container(
                     color: const Color(0xFFF6F6F7),
-                    child: images.isNotEmpty
+                    child: imageUrl.isNotEmpty
                         ? CachedNetworkImage(
-                            imageUrl: images[0],
+                            imageUrl: imageUrl,
                             width: double.infinity,
                             fit: BoxFit.cover,
                             placeholder: (context, url) =>
                                 Container(color: const Color(0xFFF3F3F5)),
+                            errorWidget: (context, url, error) => Container(
+                              color: const Color(0xFFF3F3F5),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.image_outlined,
+                                color: Colors.black26,
+                              ),
+                            ),
                           )
-                        : Container(color: const Color(0xFFF3F3F5)),
+                        : Container(
+                            color: const Color(0xFFF3F3F5),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.image_outlined,
+                              color: Colors.black26,
+                            ),
+                          ),
                   ),
                   if (discountPercent > 0)
                     Positioned(
@@ -98,7 +116,9 @@ class ProductCard extends StatelessWidget {
                         blur: 10,
                         borderRadius: 20,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         child: Text(
                           '-$discountPercent% OFF',
                           style: const TextStyle(
@@ -119,8 +139,10 @@ class ProductCard extends StatelessWidget {
                         final bool isSaved = wishlist.isInWishlist(prodId);
                         return GestureDetector(
                           onTap: () {
-                            final auth = Provider.of<AuthProvider>(context,
-                                listen: false);
+                            final auth = Provider.of<AuthProvider>(
+                              context,
+                              listen: false,
+                            );
                             if (!auth.isLoggedIn) {
                               Navigator.push(
                                 context,
@@ -171,7 +193,7 @@ class ProductCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    product['name'] ?? '',
+                    (product['name'] ?? '').toString(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -218,8 +240,9 @@ class ProductCard extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                              color: Colors.black.withValues(alpha: 0.75),
-                              width: 1.2),
+                            color: Colors.black.withValues(alpha: 0.75),
+                            width: 1.2,
+                          ),
                         ),
                         child: const Icon(
                           Icons.arrow_forward,
@@ -235,15 +258,20 @@ class ProductCard extends StatelessWidget {
                       spacing: 4,
                       runSpacing: 4,
                       children: [
-                        ...sizes.take(3).map(
+                        ...sizes
+                            .take(3)
+                            .map(
                               (s) => Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 2),
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFF5F5F7),
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                      color: Colors.black.withValues(alpha: 0.06)),
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                  ),
                                 ),
                                 child: Text(
                                   s,
@@ -258,7 +286,9 @@ class ProductCard extends StatelessWidget {
                         if (sizes.length > 3)
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 2),
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: const Color(0xFFF5F5F7),
                               borderRadius: BorderRadius.circular(5),

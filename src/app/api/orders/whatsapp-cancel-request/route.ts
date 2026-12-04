@@ -1,38 +1,19 @@
 // src/app/api/orders/whatsapp-cancel-request/route.ts
 import { NextResponse } from "next/server";
-import { cookies, headers } from "next/headers";
-import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import { headers } from "next/headers";
 import connectDB from "@/lib/db";
-import Order from "@/models/Order";
-import User from "@/models/User";
 import Setting from "@/models/Setting";
-import { checkVerificationRateLimit, phonesMatch } from "@/lib/orderCancellation";
-
-async function resolveOptionalUser(): Promise<{ id: string; email: string } | null> {
-  const cookieStore = await cookies();
-  let token = cookieStore.get("customer_token")?.value;
-
-  if (!token) {
-    const headerStore = await headers();
-    const authHeader = headerStore.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.substring(7);
-    }
-  }
-
-  if (!token) return null;
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as {
-      id: string;
-      email?: string;
-    };
-    return { id: decoded.id, email: decoded.email || "" };
-  } catch {
-    return null;
-  }
-}
+import { getCustomerSession } from "@/lib/customerSession";
+import {
+  CANCELLATION_REASONS,
+  checkVerificationRateLimit,
+} from "@/lib/orderCancellation";
+import {
+  formatOrderNumber,
+  getCancellationEligibility,
+  resolveOrderForCustomer,
+  serializeVerifiedOrder,
+} from "@/lib/orderLookup";
 
 export async function POST(req: Request) {
   try {
@@ -42,29 +23,37 @@ export async function POST(req: Request) {
       headerStore.get("x-real-ip") ||
       "unknown";
 
-    const body = await req.json();
-    const rawOrderId = String(body.orderId || "").trim().replace(/^#/, "");
+    const body = await req.json().catch(() => ({}));
+    const rawOrderNumber = body.orderId ?? body.orderNumber ?? "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const reason = String(body.reason || "").trim();
     const message = String(body.message || "").trim();
 
-    if (!rawOrderId) {
+    if (!String(rawOrderNumber).trim()) {
       return NextResponse.json(
         { error: "Order Number is required" },
         { status: 400 }
       );
     }
 
-    if (!reason) {
+    if (!reason || !(CANCELLATION_REASONS as readonly string[]).includes(reason)) {
       return NextResponse.json(
-        { error: "Cancellation reason is required" },
+        { error: "Please select a valid cancellation reason" },
         { status: 400 }
       );
     }
 
-    const authUser = await resolveOptionalUser();
+    if (reason === "Other" && !message) {
+      return NextResponse.json(
+        { error: "Please provide an explanation when selecting Other" },
+        { status: 400 }
+      );
+    }
 
-    if (!authUser) {
+    // The authenticated session is the only trusted source of customer identity.
+    const session = await getCustomerSession();
+
+    if (!session) {
       const rate = checkVerificationRateLimit(`wa:${ip}`);
       if (!rate.allowed) {
         return NextResponse.json(
@@ -74,6 +63,7 @@ export async function POST(req: Request) {
           { status: 429 }
         );
       }
+
       if (!phone) {
         return NextResponse.json(
           { error: "Checkout phone number is required for guest verification" },
@@ -84,47 +74,15 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    let order = null;
-    if (mongoose.Types.ObjectId.isValid(rawOrderId)) {
-      order = await Order.findById(rawOrderId);
-    } else if (phone && /^[0-9a-fA-F]{6,12}$/.test(rawOrderId)) {
-      const candidates = await Order.find().sort({ createdAt: -1 }).limit(200);
-      order =
-        candidates.find(
-          (o) =>
-            o._id.toString().toLowerCase().endsWith(rawOrderId.toLowerCase()) &&
-            phonesMatch(o.customer?.phone || "", phone)
-        ) || null;
+    const result = await resolveOrderForCustomer(rawOrderNumber, session, phone);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    if (!order) {
-      return NextResponse.json(
-        { error: "No matching order found. Please check your Order Number and Phone Number." },
-        { status: 404 }
-      );
-    }
+    const order = result.order;
+    const eligibility = getCancellationEligibility(order);
 
-    // Verify ownership
-    let authorized = false;
-    if (authUser) {
-      const dbUser = await User.findById(authUser.id).select("email");
-      const userEmail = (dbUser?.email || authUser.email || "").toLowerCase().trim();
-      authorized =
-        order.user?.toString() === authUser.id ||
-        (userEmail.length > 0 && order.customer?.email?.toLowerCase().trim() === userEmail);
-    }
-    if (!authorized && phone) {
-      authorized = phonesMatch(order.customer?.phone || "", phone);
-    }
-
-    if (!authorized) {
-      return NextResponse.json(
-        { error: "No matching order found. Please check your Order Number and Phone Number." },
-        { status: 404 }
-      );
-    }
-
-    // Retrieve seller WhatsApp number from database Settings
+    // Retrieve seller WhatsApp number from the existing Settings database field.
     const settings = await Setting.findOne();
     const rawSellerWa = (settings?.whatsappNumber || "").toString();
     const cleanSellerWa = rawSellerWa.replace(/[^\d]/g, "");
@@ -136,32 +94,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Record whatsapp_request WITHOUT cancelling the order, restoring stock, or changing paymentStatus
-    if (!order.cancellation || order.cancellation.status === "none" || order.cancellation.status === "rejected") {
-      await Order.findByIdAndUpdate(order._id, {
-        $set: {
-          "cancellation.status": "whatsapp_request",
-          "cancellation.reason": reason,
-          "cancellation.comments": message,
-          "cancellation.requestedAt": new Date(),
-        },
-      });
-    }
-
-    const orderNum = `#${order._id.toString().slice(-8).toUpperCase()}`;
+    const orderNumber = formatOrderNumber(String(order._id));
     const customerName = order.customer?.name || "Customer";
     const customerPhone = order.customer?.phone || phone;
 
     const lines = [
       "Hello, I would like to request cancellation of my order.",
       "",
-      `Order Number: ${orderNum} (${order._id.toString()})`,
+      `Order Number: ${orderNumber}`,
       `Customer Name: ${customerName}`,
       `Customer Phone: ${customerPhone}`,
       `Cancellation Reason: ${reason}`,
+      `Order Status: ${order.status || "Pending"}`,
+      `Payment: ${order.paymentMethod === "BankTransfer" ? "Bank Transfer" : "COD"} (${order.paymentStatus || "Pending"})`,
+      `Order Total: LKR ${Number(order.totalAmount || 0).toLocaleString("en-LK")}`,
     ];
     if (message) {
-      lines.push(`Additional Message: ${message}`);
+      lines.push("", "Additional Message:", message);
     }
     lines.push(
       "",
@@ -175,17 +124,19 @@ export async function POST(req: Request) {
       formattedMessage
     )}`;
 
+    // IMPORTANT: Generating this message never cancels the order, restores
+    // stock, changes payment status or triggers a refund. The customer still
+    // has to send the WhatsApp message and the seller must process the
+    // cancellation from the Admin Dashboard.
     return NextResponse.json(
       {
         whatsappUrl,
         sellerNumber: cleanSellerWa,
         message: formattedMessage,
-        order: {
-          _id: order._id,
-          status: order.status,
-          paymentStatus: order.paymentStatus,
-          customer: order.customer,
-        },
+        order: serializeVerifiedOrder(order),
+        eligibility,
+        notice:
+          "Opening WhatsApp does not cancel the order. Please send the message and wait for the seller to review it.",
       },
       { status: 200 }
     );
