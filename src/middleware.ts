@@ -57,9 +57,18 @@ export function middleware(request: NextRequest) {
     }
   }
 
+  if (pathname.startsWith("/account")) {
+    const customerToken = request.cookies.get("customer_token")?.value;
+    if (!customerToken) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(loginUrl);
+    }
+  }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/account/:path*"],
 };

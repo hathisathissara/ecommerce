@@ -29,11 +29,17 @@ export default function CustomerLoginPage() {
       const data = await res.json();
       if (res.ok) {
         await refreshUser();
-        router.push("/");
+        const next =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("next")
+            : null;
+        const safeNext =
+          next && next.startsWith("/") && !next.startsWith("//") ? next : "/account";
+        router.push(safeNext);
       } else {
         setError(data.error || "Invalid credentials");
       }
-    } catch (err) {
+    } catch {
       setError("Something went wrong");
     } finally {
       setLoading(false);

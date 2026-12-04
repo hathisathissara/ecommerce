@@ -30,7 +30,7 @@ export default function SupportPage() {
   // WhatsApp Cancellation Request State
   const [userOrders, setUserOrders] = useState<UserOrderSummary[]>([]);
   const [orderId, setOrderId] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(user?.phone || "");
   const [reason, setReason] = useState(CANCELLATION_REASONS[0]);
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -58,7 +58,6 @@ export default function SupportPage() {
 
   useEffect(() => {
     if (!user) return;
-    setPhone((prev) => prev || user.phone || "");
     const loadOrders = async () => {
       try {
         const res = await fetch("/api/user/orders");
@@ -139,13 +138,13 @@ export default function SupportPage() {
           {user && (
             <>
               <Link
-                href="/profile"
+                href="/account/profile"
                 className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:text-black transition"
               >
                 Profile & Address
               </Link>
               <Link
-                href="/my-orders"
+                href="/account/orders"
                 className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:text-black transition"
               >
                 My Orders

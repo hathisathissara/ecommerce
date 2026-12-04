@@ -12,6 +12,7 @@ interface UserType {
   address?: string;
   city?: string;
   postalCode?: string;
+  provider?: "credentials" | "google" | "facebook";
 }
 
 interface AuthContextType {
@@ -23,17 +24,21 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+async function fetchCurrentUser(): Promise<UserType | null | undefined> {
+  const res = await fetch("/api/auth/me", { cache: "no-store" });
+  if (!res.ok) return undefined;
+  const data = await res.json();
+  return (data.user as UserType) ?? null;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserType | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
     try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setUser(data.user);
-      }
+      const nextUser = await fetchCurrentUser();
+      if (nextUser !== undefined) setUser(nextUser);
     } catch (err) {
       console.error("Auth check failed", err);
     } finally {
@@ -42,7 +47,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    refreshUser();
+    let cancelled = false;
+    const loadCurrentUser = async () => {
+      try {
+        const nextUser = await fetchCurrentUser();
+        if (!cancelled && nextUser !== undefined) setUser(nextUser);
+      } catch (err) {
+        if (!cancelled) console.error("Auth check failed", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    loadCurrentUser();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const logout = async () => {

@@ -10,6 +10,7 @@ export interface WishlistItem {
   price: number;
   discountPrice?: number;
   image: string;
+  slug?: string;
 }
 
 interface ApiProduct {
@@ -19,6 +20,7 @@ interface ApiProduct {
   discountPrice?: number;
   images?: string[];
   image?: string;
+  slug?: string;
 }
 
 interface WishlistContextType {
@@ -39,7 +41,15 @@ function mapProductsToWishlistItems(products: ApiProduct[]): WishlistItem[] {
     price: p.price,
     discountPrice: p.discountPrice,
     image: p.images?.[0] || p.image || "",
+    slug: p.slug,
   }));
+}
+
+async function fetchWishlistItems(): Promise<WishlistItem[]> {
+  const res = await fetch("/api/user/wishlist", { cache: "no-store" });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return mapProductsToWishlistItems(data.wishlist || []);
 }
 
 export function WishlistProvider({ children }: { children: React.ReactNode }) {
@@ -55,11 +65,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/user/wishlist", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setWishlistItems(mapProductsToWishlistItems(data.wishlist || []));
-      }
+      setWishlistItems(await fetchWishlistItems());
     } catch (err) {
       console.error("Failed to fetch wishlist", err);
     } finally {
@@ -68,10 +74,31 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    if (!authLoading) {
-      refreshWishlist();
-    }
-  }, [authLoading, refreshWishlist]);
+    if (authLoading) return;
+    let cancelled = false;
+    const loadWishlist = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      if (!user) {
+        setWishlistItems([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const items = await fetchWishlistItems();
+        if (!cancelled) setWishlistItems(items);
+      } catch (err) {
+        if (!cancelled) console.error("Failed to fetch wishlist", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    loadWishlist();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user]);
 
   const toggleWishlist = async (item: WishlistItem) => {
     if (!user) {

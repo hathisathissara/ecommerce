@@ -417,7 +417,7 @@ export default function CheckoutPage() {
                 </div>
                 {user && (
                   <Link
-                    href="/profile"
+                    href="/account/profile"
                     className="text-xs font-bold text-gray-600 hover:text-black underline"
                   >
                     Edit Profile
