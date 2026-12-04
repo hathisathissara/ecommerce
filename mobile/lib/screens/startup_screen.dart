@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../services/app_update_manager.dart';
+import '../widgets/app_update_dialog.dart';
 
 class StartupGate extends StatefulWidget {
   final Widget child;
@@ -15,19 +17,33 @@ class StartupGate extends StatefulWidget {
 }
 
 class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
+  late final AppUpdateManager _updateManager;
+  AppUpdateInfo? _mandatoryUpdate;
+  AppUpdateInfo? _optionalUpdate;
+  int? _dismissedOptionalBuild;
+  int? _dialogBuildNumber;
+  int _dialogRequestId = 0;
+  bool _dialogRoutePresented = false;
+  bool _dialogMandatory = false;
+  bool _updateDialogVisible = false;
+  bool _checkingForUpdate = false;
+
   @override
   void initState() {
     super.initState();
+    _updateManager = AppUpdateManager();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<AuthProvider>().initialize();
+      unawaited(_checkForUpdate());
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _updateManager.dispose();
     super.dispose();
   }
 
@@ -38,12 +54,126 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
     if (auth.isInitialized && auth.isLoggedIn) {
       unawaited(auth.refreshUser());
     }
+    unawaited(_checkForUpdate());
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (_checkingForUpdate) return;
+    _checkingForUpdate = true;
+    final result = await _updateManager.checkForUpdate();
+    _checkingForUpdate = false;
+    if (!mounted) return;
+
+    if (result.error != null) {
+      if (context.read<AuthProvider>().isInitialized) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Could not check for app updates.'),
+              action: SnackBarAction(
+                label: 'RETRY',
+                onPressed: () => unawaited(_checkForUpdate()),
+              ),
+            ),
+          );
+        });
+      }
+      return;
+    }
+
+    final update = result.update;
+    if (update == null) {
+      _mandatoryUpdate = null;
+      _optionalUpdate = null;
+      if (_updateDialogVisible) {
+        if (_dialogRoutePresented) {
+          Navigator.of(context, rootNavigator: true).pop();
+        } else {
+          _dialogRequestId += 1;
+          _updateDialogVisible = false;
+          _dialogBuildNumber = null;
+        }
+      }
+      return;
+    }
+
+    if (result.mandatory) {
+      _mandatoryUpdate = update;
+      _optionalUpdate = null;
+      _showUpdateDialog(update, mandatory: true);
+    } else {
+      _optionalUpdate = update;
+      if (context.read<AuthProvider>().isInitialized &&
+          _dismissedOptionalBuild != update.latestBuildNumber) {
+        _showUpdateDialog(update, mandatory: false);
+      }
+    }
+  }
+
+  void _showUpdateDialog(AppUpdateInfo update, {required bool mandatory}) {
+    if (!mounted) return;
+    if (_updateDialogVisible) {
+      if (_dialogBuildNumber == update.latestBuildNumber &&
+          _dialogMandatory == mandatory) {
+        return;
+      }
+      if (_dialogRoutePresented) {
+        Navigator.of(context, rootNavigator: true).pop();
+        return;
+      }
+      _updateDialogVisible = false;
+    }
+
+    _updateDialogVisible = true;
+    _dialogBuildNumber = update.latestBuildNumber;
+    _dialogMandatory = mandatory;
+    final requestId = ++_dialogRequestId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || requestId != _dialogRequestId) return;
+      _dialogRoutePresented = true;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: !mandatory,
+        builder: (dialogContext) => AppUpdateDialog(
+          update: update,
+          manager: _updateManager,
+          mandatory: mandatory,
+          onLater: () {
+            _dismissedOptionalBuild = update.latestBuildNumber;
+            Navigator.of(dialogContext).pop();
+          },
+        ),
+      ).whenComplete(() {
+        if (!mounted) return;
+        _dialogRoutePresented = false;
+        setState(() {
+          _updateDialogVisible = false;
+          _dialogBuildNumber = null;
+        });
+        final pendingMandatory = _mandatoryUpdate;
+        if (pendingMandatory != null) {
+          _showUpdateDialog(pendingMandatory, mandatory: true);
+          return;
+        }
+        final pendingOptional = _optionalUpdate;
+        if (pendingOptional != null &&
+            _dismissedOptionalBuild != pendingOptional.latestBuildNumber) {
+          _showUpdateDialog(pendingOptional, mandatory: false);
+        }
+      });
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, auth, _) {
+        if (auth.isInitialized &&
+            _optionalUpdate != null &&
+            _dismissedOptionalBuild != _optionalUpdate!.latestBuildNumber) {
+          _showUpdateDialog(_optionalUpdate!, mandatory: false);
+        }
         if (!auth.isInitialized) {
           return const _StartupSplash();
         }

@@ -253,6 +253,46 @@ All product images, category images, brand logos, banner images, and bank transf
 
 ---
 
+## 📲 Direct Android APK updates
+
+The Android app checks the public `GET /api/mobile/app-update` endpoint after startup. Admin release and upload-signature endpoints use the existing admin authentication middleware. APKs upload directly to Cloudinary as unique `raw` assets in `app-releases`; the API secret stays on the server. The app verifies the download size and SHA-256, then checks the APK package name and signing certificate before opening Android's installer. Installation always requires Android's user confirmation; silent installation and Google Play are not used.
+
+### Configuration and signing
+
+The server reuses the existing `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` variables, plus the existing MongoDB and admin-authentication configuration. No additional backend or Cloudinary credentials are needed. Deploy the API changes to the same backend used by the app before publishing an APK.
+
+The Android application ID remains `com.example.ecommerce_app`. Create a dedicated release key once, store it securely outside the repository, and keep a protected backup. For example, from PowerShell:
+
+```powershell
+keytool -genkeypair -v -keystore C:\secure\lumos-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lumos-release
+$env:ANDROID_KEYSTORE_PATH = "C:\secure\lumos-release.jks"
+$env:ANDROID_KEYSTORE_PASSWORD = "<keystore password>"
+$env:ANDROID_KEY_ALIAS = "lumos-release"
+$env:ANDROID_KEY_PASSWORD = "<key password>"
+```
+
+The keystore and passwords are ignored by Git. Never generate a new key for an app already distributed to users: every future update must use the exact same signing key. The project had no existing release keystore; confirm that no APK signed with the old debug key has been distributed before starting this key lineage.
+
+Build a signed APK from the `mobile` directory, incrementing the build number for every release:
+
+```powershell
+flutter build apk --release --build-name=1.0.1 --build-number=2
+```
+
+The output is `mobile/build/app/outputs/flutter-apk/app-release.apk`. Release builds fail if the four signing environment variables are missing. Version/build values in the admin release must match the APK you built.
+
+### Publishing and user update flow
+
+1. Deploy the backend and web dashboard with the existing Cloudinary credentials configured.
+2. Sign in to the admin dashboard and open **App Updates**.
+3. Enter the APK's version/build, minimum supported version/build, update message, and release notes; choose the APK and publish. The dashboard validates the APK archive, displays upload progress, and activates the new release. Previous releases remain available to activate or delete.
+4. On Android, users receive an optional dialog when a higher build is published. A forced update or installed build below the minimum build blocks the app until the user completes the update. The APK downloads to app cache and is discarded/re-downloaded if interrupted or invalid.
+5. Android may ask the user to allow this app to install unknown apps. After permission is granted, retry the update; Android then presents its normal install confirmation.
+
+For a real-device test, install the signed release APK, publish a higher build signed with the same keystore, then open/resume the older app while online. Exercise optional dismissal, mandatory update, download retry, checksum rejection, unknown-app permission, installer cancellation, and successful installation. Use a staging deployment and test devices before publishing a forced release; a forced update intentionally prevents access until the minimum supported build is installed. The app currently points to the production API base URL in `mobile/lib/services/api_service.dart`.
+
+---
+
 ## 🌐 Deployment
 
 This app can be deployed to **Vercel** in minutes:

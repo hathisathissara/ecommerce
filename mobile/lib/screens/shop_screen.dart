@@ -248,7 +248,12 @@ class _ShopScreenState extends State<ShopScreen> {
               : RefreshIndicator(
                   onRefresh: _loadShopData,
                   child: GridView.builder(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      108 + MediaQuery.of(context).viewPadding.bottom,
+                    ),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,

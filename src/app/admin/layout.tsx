@@ -22,6 +22,7 @@ import {
   ShoppingBag,
   Star,
   Store,
+  Smartphone,
   Tags,
   TicketPercent,
   X,
@@ -73,7 +74,10 @@ const NAV_SECTIONS: AdminNavSection[] = [
   },
   {
     label: "System",
-    items: [{ label: "Site settings", href: "/admin/settings", icon: Settings }],
+    items: [
+      { label: "App updates", href: "/admin/app-updates", icon: Smartphone },
+      { label: "Site settings", href: "/admin/settings", icon: Settings },
+    ],
   },
 ];
 
