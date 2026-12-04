@@ -117,6 +117,12 @@ To automatically create your first admin account, start the development server (
 
 `http://localhost:3000/api/admin/setup`
 
+Before opening this URL, unlock the admin portal in the same browser with:
+
+`http://localhost:3000/admin/login?key=your_secret_admin_key_here`
+
+The setup endpoint is available only when `ADMIN_SECRET_KEY` is configured and the browser has the matching short-lived access cookie.
+
 This will create the default admin account:
 - **Email:** `admin@store.com`
 - **Password:** `admin123`

@@ -7,7 +7,6 @@ import Review from "@/models/Review";
 import Brand from "@/models/Brand"; // Import Brand model
 import ProductCard from "@/components/ProductCard";
 import HeroSlider from "@/components/HeroSlider";
-import NewsletterBox from "@/components/NewsletterBox";
 import DragScroll from "@/components/DragScroll";
 import Link from "next/link";
 import Image from "next/image";
@@ -263,8 +262,6 @@ export default async function StoreHome() {
           </section>
         )}
 
-        {/* Newsletter Box */}
-        <NewsletterBox />
       </div>
     </div>
   );

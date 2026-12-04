@@ -1,10 +1,10 @@
-// src/components/SearchOverlay.tsx
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 
 interface SearchProduct {
   _id: string;
@@ -31,83 +31,100 @@ export default function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   const [products, setProducts] = useState<SearchProduct[]>([]);
   const [categories, setCategories] = useState<SearchCategory[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
   const router = useRouter();
 
   const handleClose = useCallback(() => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    requestRef.current?.abort();
     setQuery("");
     setProducts([]);
     setCategories([]);
+    setError("");
+    setLoading(false);
     onClose();
   }, [onClose]);
 
-  // Focus input when overlay opens + lock body scroll
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 80);
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") handleClose();
+    };
+    window.addEventListener("keydown", handleEsc);
     return () => {
-      document.body.style.overflow = "";
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleEsc);
+      document.body.style.overflow = previousOverflow;
     };
-  }, [isOpen]);
+  }, [isOpen, handleClose]);
 
-  // Close on Escape
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    if (isOpen) window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, [isOpen, onClose]);
+  useEffect(
+    () => () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      requestRef.current?.abort();
+    },
+    []
+  );
 
-  // Debounced search
-  const fetchResults = useCallback(async (searchQuery: string) => {
-    if (!searchQuery.trim()) {
+  const fetchResults = async (searchQuery: string) => {
+    const trimmedQuery = searchQuery.trim();
+    if (!trimmedQuery) {
+      requestRef.current?.abort();
       setProducts([]);
       setCategories([]);
+      setError("");
+      setLoading(false);
       return;
     }
 
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setLoading(true);
+    setError("");
+
     try {
-      const res = await fetch(`/api/products/search?q=${encodeURIComponent(searchQuery)}`);
-      const data = await res.json();
-      setProducts(data.products || []);
-      setCategories(data.categories || []);
+      const response = await fetch(
+        `/api/products/search?q=${encodeURIComponent(trimmedQuery)}`,
+        { signal: controller.signal }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Search failed.");
+      if (controller.signal.aborted) return;
+      setProducts(Array.isArray(data.products) ? data.products : []);
+      setCategories(Array.isArray(data.categories) ? data.categories : []);
     } catch {
+      if (controller.signal.aborted) return;
       setProducts([]);
       setCategories([]);
+      setError("Search is temporarily unavailable. Please try again.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  };
 
   const handleInputChange = (value: string) => {
     setQuery(value);
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    requestRef.current?.abort();
+    setLoading(false);
+    setError("");
     debounceTimer.current = setTimeout(() => {
-      fetchResults(value);
-    }, 300);
+      void fetchResults(value);
+    }, 260);
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim()) {
-      router.push(`/products?search=${encodeURIComponent(query.trim())}`);
-      onClose();
-    }
-  };
-
-  const handleProductClick = () => {
-    onClose();
-  };
-
-  const handleCategoryClick = () => {
-    onClose();
+  const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!query.trim()) return;
+    router.push(`/products?search=${encodeURIComponent(query.trim())}`);
+    handleClose();
   };
 
   if (!isOpen) return null;
@@ -116,194 +133,183 @@ export default function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   const showResults = query.trim().length > 0;
 
   return (
-    <div className="fixed inset-0 z-[100]">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-neutral-950/35 px-3 pt-[max(5vh,24px)] backdrop-blur-sm sm:px-6 sm:pt-[9vh]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search products"
+    >
+      <button
+        type="button"
+        className="absolute inset-0 h-full w-full cursor-default"
+        onClick={handleClose}
+        aria-label="Close search"
       />
-
-      {/* Search Panel */}
-      <div className="relative bg-white shadow-2xl animate-slideDown">
-        {/* Search Input Bar */}
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4">
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-3">
-            <div className="flex-grow relative">
-              <label
-                htmlFor="search-overlay-input"
-                className="absolute -top-2 left-3 text-[10px] font-bold tracking-widest text-gray-400 uppercase bg-white px-1"
-              >
-                Search
-              </label>
-              <input
-                id="search-overlay-input"
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => handleInputChange(e.target.value)}
-                placeholder=""
-                className="w-full border-2 border-gray-800 px-4 py-3 text-sm text-gray-900 focus:outline-none focus:border-gray-900 font-medium tracking-wide"
-                autoComplete="off"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setProducts([]);
-                    setCategories([]);
-                    inputRef.current?.focus();
-                  }}
-                  className="absolute right-12 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs"
-                >
-                  ✕
-                </button>
-              )}
-              <button
-                type="submit"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-900"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                </svg>
-              </button>
-            </div>
+      <section className="relative z-10 w-full max-w-3xl overflow-hidden rounded-2xl border border-white/60 bg-white/95 shadow-[0_24px_80px_rgba(0,0,0,0.2)] backdrop-blur-2xl">
+        <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 p-3 sm:p-4">
+          <Search size={19} className="ml-2 shrink-0 text-neutral-500" aria-hidden="true" />
+          <label htmlFor="search-overlay-input" className="sr-only">
+            Search products by name
+          </label>
+          <input
+            id="search-overlay-input"
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(event) => handleInputChange(event.target.value)}
+            placeholder="Search products by name…"
+            className="h-11 min-w-0 flex-1 border-0 bg-transparent text-sm text-neutral-950 outline-none placeholder:text-neutral-400 focus:ring-0"
+            autoComplete="off"
+          />
+          {query && (
             <button
               type="button"
-              onClick={onClose}
-              className="flex-shrink-0 p-2 text-gray-500 hover:text-gray-900 transition"
-              aria-label="Close search"
+              onClick={() => handleInputChange("")}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-900"
+              aria-label="Clear search"
             >
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-              </svg>
+              <X size={16} />
             </button>
-          </form>
-        </div>
+          )}
+          <button
+            type="submit"
+            disabled={!query.trim()}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-neutral-950 px-3 text-[10px] font-bold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+          >
+            <span className="hidden sm:inline">Search</span>
+            <ArrowRight size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
+            aria-label="Close search"
+          >
+            <X size={18} />
+          </button>
+        </form>
 
-        {/* Results Dropdown */}
-        {showResults && (
-          <div className="border-t border-gray-100 max-h-[70vh] overflow-y-auto">
-            <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4">
+        <div className="border-t border-neutral-100">
+          {!showResults ? (
+            <div className="px-6 py-10 text-center sm:py-12">
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-neutral-400">
+                Product discovery
+              </p>
+              <p className="mt-2 text-sm font-semibold text-neutral-700">
+                What are you looking for?
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[min(68vh,620px)] overflow-y-auto p-4 sm:p-6">
               {loading ? (
-                <div className="py-8 text-center">
-                  <div className="inline-block w-6 h-6 border-2 border-gray-300 border-t-gray-800 rounded-full animate-spin" />
+                <div className="flex items-center justify-center gap-2 py-12 text-xs font-medium text-neutral-500">
+                  <LoaderCircle size={16} className="animate-spin" />
+                  Finding products
                 </div>
+              ) : error ? (
+                <p className="py-10 text-center text-xs text-neutral-600" role="alert">
+                  {error}
+                </p>
               ) : hasResults ? (
-                <div className="flex flex-col md:flex-row gap-6">
-                  {/* Left: Categories / Suggestions */}
+                <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
                   {categories.length > 0 && (
-                    <div className="md:w-1/3 md:border-r md:border-gray-100 md:pr-6">
-                      <h4 className="text-[10px] font-bold tracking-[0.2em] text-gray-400 uppercase mb-3">
-                        Suggestions
-                      </h4>
+                    <section className="sm:border-r sm:border-neutral-100 sm:pr-5">
+                      <h2 className="mb-2 text-[9px] font-bold uppercase tracking-[0.17em] text-neutral-400">
+                        Categories
+                      </h2>
                       <div className="space-y-1">
-                        {categories.map((cat) => (
+                        {categories.map((category) => (
                           <Link
-                            key={cat._id}
-                            href={`/products?category=${cat.slug}`}
-                            onClick={handleCategoryClick}
-                            className="block px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 rounded-lg transition font-medium"
+                            key={category._id}
+                            href={`/products?category=${encodeURIComponent(category.slug)}`}
+                            onClick={handleClose}
+                            className="flex min-h-10 items-center justify-between rounded-lg px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
                           >
-                            {cat.name}
+                            {category.name}
+                            <ArrowRight size={13} className="text-neutral-300" />
                           </Link>
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
-
-                  {/* Right: Products with Images */}
                   {products.length > 0 && (
-                    <div className={categories.length > 0 ? "md:w-2/3" : "w-full"}>
-                      <h4 className="text-[10px] font-bold tracking-[0.2em] text-gray-400 uppercase mb-3">
+                    <section>
+                      <h2 className="mb-2 text-[9px] font-bold uppercase tracking-[0.17em] text-neutral-400">
                         Products
-                      </h4>
-                      <div className="space-y-3">
-                        {products.map((prod) => (
+                      </h2>
+                      <div className="space-y-1">
+                        {products.map((product) => (
                           <Link
-                            key={prod._id}
-                            href={`/products/${prod.slug}`}
-                            onClick={handleProductClick}
-                            className="flex items-center gap-4 p-2 hover:bg-gray-50 rounded-xl transition group"
+                            key={product._id}
+                            href={`/products/${product.slug}`}
+                            onClick={handleClose}
+                            className="group flex items-center gap-3 rounded-xl p-2 transition hover:bg-neutral-50"
                           >
-                            {/* Product Thumbnail */}
-                            <div className="w-16 h-16 flex-shrink-0 bg-gray-50 rounded-lg overflow-hidden relative border border-gray-100">
-                              <Image
-                                src={prod.images[0]}
-                                alt={prod.name}
-                                fill
-                                unoptimized
-                                className="object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
-                            </div>
-
-                            {/* Product Info */}
-                            <div className="flex-grow min-w-0">
-                              <h5 className="text-sm font-semibold text-gray-900 line-clamp-1 group-hover:text-gray-700 transition">
-                                {prod.name}
-                              </h5>
-                              <div className="flex items-baseline gap-2 mt-1">
-                                {prod.discountPrice ? (
+                            <span className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-neutral-100 bg-neutral-50">
+                              {product.images?.[0] ? (
+                                <Image
+                                  src={product.images[0]}
+                                  alt={product.name}
+                                  fill
+                                  unoptimized
+                                  sizes="48px"
+                                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                                />
+                              ) : (
+                                <span className="text-[9px] font-bold text-neutral-300">
+                                  No image
+                                </span>
+                              )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[11px] font-semibold text-neutral-800 group-hover:text-black">
+                                {product.name}
+                              </span>
+                              <span className="mt-1 flex items-center gap-2">
+                                {product.discountPrice ? (
                                   <>
-                                    <span className="text-xs font-bold text-gray-400 line-through">
-                                      Rs {prod.price.toLocaleString()}
+                                    <span className="text-[9px] text-neutral-400 line-through">
+                                      LKR {product.price.toLocaleString()}
                                     </span>
-                                    <span className="text-sm font-black text-gray-900">
-                                      Rs {prod.discountPrice.toLocaleString()}
+                                    <span className="text-[10px] font-black text-neutral-950">
+                                      LKR {product.discountPrice.toLocaleString()}
                                     </span>
                                   </>
                                 ) : (
-                                  <span className="text-sm font-black text-gray-900">
-                                    Rs {prod.price.toLocaleString()}
+                                  <span className="text-[10px] font-black text-neutral-950">
+                                    LKR {product.price.toLocaleString()}
                                   </span>
                                 )}
-                              </div>
-                            </div>
+                              </span>
+                            </span>
+                            <ArrowRight
+                              size={14}
+                              className="mr-1 shrink-0 text-neutral-300 transition group-hover:translate-x-0.5 group-hover:text-neutral-700"
+                            />
                           </Link>
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
                 </div>
               ) : (
-                <div className="py-8 text-center text-sm text-gray-400">
-                  No results found for &quot;{query}&quot;
-                </div>
+                <p className="py-10 text-center text-xs text-neutral-500">
+                  No results found for <span className="font-semibold text-neutral-800">&quot;{query}&quot;</span>
+                </p>
               )}
 
-              {/* Full search link */}
-              {query.trim() && (
-                <div className="mt-4 pt-4 border-t border-gray-100">
-                  <Link
-                    href={`/products?search=${encodeURIComponent(query.trim())}`}
-                    onClick={onClose}
-                    className="flex items-center justify-between text-sm text-gray-600 hover:text-gray-900 transition font-medium tracking-wide uppercase"
-                  >
-                    <span>Search for &quot;{query}&quot;</span>
-                    <span className="text-lg">→</span>
-                  </Link>
-                </div>
-              )}
+              <Link
+                href={`/products?search=${encodeURIComponent(query.trim())}`}
+                onClick={handleClose}
+                className="mt-4 flex min-h-11 items-center justify-between border-t border-neutral-100 px-2 pt-3 text-[10px] font-bold text-neutral-600 transition hover:text-neutral-950"
+              >
+                View all results for &quot;{query}&quot;
+                <ArrowRight size={14} />
+              </Link>
             </div>
-          </div>
-        )}
-      </div>
-
-      <style jsx>{`
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-slideDown {
-          animation: slideDown 0.2s ease-out;
-        }
-      `}</style>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

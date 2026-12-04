@@ -1,6 +1,7 @@
 // src/app/api/admin/products/route.ts
 import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
+import mongoose from "mongoose";
 import connectDB from "@/lib/db";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
@@ -47,31 +48,122 @@ const calculateDiscountPrice = (price: number, val: number, type: string) => {
 void Category;
 void Brand;
 
-// 1. GET - Fetch products (with pagination and search)
+const PRODUCT_SORTS: Record<string, Record<string, 1 | -1>> = {
+  newest: { createdAt: -1 },
+  "price-asc": { price: 1 },
+  "price-desc": { price: -1 },
+  name: { name: 1 },
+};
+
+// 1. GET - Fetch products (with pagination, search, and catalog filters)
 export async function GET(req: NextRequest) {
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "10", 10);
-    const search = searchParams.get("search") || "";
+    const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(searchParams.get("limit") || "10", 10) || 10));
+    const search = (searchParams.get("search") || "").trim().slice(0, 100);
+    const category = searchParams.get("category") || "";
+    const brand = searchParams.get("brand") || "";
+    const stock = searchParams.get("stock") || "all";
+    const sort = searchParams.get("sort") || "newest";
 
-    let query: Record<string, unknown> = {};
+    if (category && !mongoose.isValidObjectId(category)) {
+      return NextResponse.json({ error: "Invalid category filter" }, { status: 400 });
+    }
+    if (brand && !mongoose.isValidObjectId(brand)) {
+      return NextResponse.json({ error: "Invalid brand filter" }, { status: 400 });
+    }
+    if (!["all", "low", "out", "available"].includes(stock)) {
+      return NextResponse.json({ error: "Invalid stock filter" }, { status: 400 });
+    }
+    if (!Object.hasOwn(PRODUCT_SORTS, sort)) {
+      return NextResponse.json({ error: "Invalid sort option" }, { status: 400 });
+    }
+
+    const query: Record<string, unknown> = {};
+    const filterClauses: Record<string, unknown>[] = [];
 
     if (search) {
-      // Find matching categories first to include in the $or array
-      const matchingCategories = await Category.find({ name: { $regex: search, $options: "i" } }).select("_id");
-      const categoryIds = matchingCategories.map(c => c._id);
-      
-      query = {
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const [matchingCategories, matchingBrands] = await Promise.all([
+        Category.find({ name: { $regex: escapedSearch, $options: "i" } }).select("_id"),
+        Brand.find({ name: { $regex: escapedSearch, $options: "i" } }).select("_id"),
+      ]);
+      filterClauses.push({
         $or: [
-          { name: { $regex: search, $options: "i" } },
-          { sku: { $regex: search, $options: "i" } },
-          { "variants.sku": { $regex: search, $options: "i" } },
-          ...(categoryIds.length > 0 ? [{ category: { $in: categoryIds } }] : [])
-        ]
-      };
+          { name: { $regex: escapedSearch, $options: "i" } },
+          { sku: { $regex: escapedSearch, $options: "i" } },
+          { "variants.sku": { $regex: escapedSearch, $options: "i" } },
+          ...(matchingCategories.length
+            ? [{ category: { $in: matchingCategories.map((item) => item._id) } }]
+            : []),
+          ...(matchingBrands.length
+            ? [{ brand: { $in: matchingBrands.map((item) => item._id) } }]
+            : []),
+        ],
+      });
     }
+
+    if (category) query.category = category;
+    if (brand) query.brand = brand;
+    const variantsSize = { $size: { $ifNull: ["$variants", []] } };
+    if (stock === "low") {
+      filterClauses.push({
+        $or: [
+          {
+            $expr: {
+              $and: [
+                { $eq: [variantsSize, 0] },
+                { $lte: ["$stock", { $ifNull: ["$lowStockAlert", 5] }] },
+              ],
+            },
+          },
+          {
+            $expr: {
+              $gt: [
+                {
+                  $size: {
+                    $filter: {
+                      input: { $ifNull: ["$variants", []] },
+                      as: "variant",
+                      cond: {
+                        $lte: ["$$variant.stock", { $ifNull: ["$lowStockAlert", 5] }],
+                      },
+                    },
+                  },
+                },
+                0,
+              ],
+            },
+          },
+        ],
+      });
+    } else if (stock === "out") {
+      filterClauses.push({
+        $or: [
+          {
+            $expr: {
+              $and: [{ $eq: [variantsSize, 0] }, { $lte: ["$stock", 0] }],
+            },
+          },
+          { variants: { $elemMatch: { stock: { $lte: 0 } } } },
+        ],
+      });
+    } else if (stock === "available") {
+      filterClauses.push({
+        $or: [
+          {
+            $expr: {
+              $and: [{ $eq: [variantsSize, 0] }, { $gt: ["$stock", 0] }],
+            },
+          },
+          { variants: { $elemMatch: { stock: { $gt: 0 } } } },
+        ],
+      });
+    }
+
+    if (filterClauses.length) query.$and = filterClauses;
 
     const skip = (page - 1) * limit;
 
@@ -79,7 +171,7 @@ export async function GET(req: NextRequest) {
       Product.find(query)
         .populate("category", "name")
         .populate("brand", "name")
-        .sort({ createdAt: -1 })
+        .sort(PRODUCT_SORTS[sort])
         .skip(skip)
         .limit(limit),
       Product.countDocuments(query)

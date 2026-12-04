@@ -10,17 +10,19 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const q = searchParams.get("q")?.trim();
+    const q = searchParams.get("q")?.trim().slice(0, 80);
 
     if (!q || q.length < 1) {
       return NextResponse.json({ products: [], categories: [] });
     }
 
+    const escapedQuery = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
     // Search products by name or description
     const products = await Product.find({
       $or: [
-        { name: { $regex: q, $options: "i" } },
-        { description: { $regex: q, $options: "i" } },
+        { name: { $regex: escapedQuery, $options: "i" } },
+        { description: { $regex: escapedQuery, $options: "i" } },
       ],
     })
       .select("name slug price discountPrice images")
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
     // Search categories by name
     const categories = await Category.find({
       isActive: true,
-      name: { $regex: q, $options: "i" },
+      name: { $regex: escapedQuery, $options: "i" },
     })
       .select("name slug")
       .limit(5);

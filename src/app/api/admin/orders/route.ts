@@ -1,16 +1,98 @@
 // src/app/api/admin/orders/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import Order from "@/models/Order";
 import { restoreOrderStockOnce } from "@/lib/orderCancellation";
 
-// 1. View All Orders (GET)
-export async function GET() {
+const ORDER_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+] as const;
+const CANCELLATION_STATUSES = [
+  "none",
+  "requested",
+  "whatsapp_request",
+  "approved",
+  "rejected",
+  "cancelled",
+] as const;
+
+// 1. View orders with server-side filtering and pagination (GET)
+export async function GET(req: NextRequest) {
   try {
     await connectDB();
-    const orders = await Order.find().sort({ createdAt: -1 });
-    return NextResponse.json(orders, { status: 200 });
-  } catch {
+    const params = req.nextUrl.searchParams;
+    const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number.parseInt(params.get("limit") || "10", 10) || 10)
+    );
+    const status = params.get("status");
+    const cancellationStatus = params.get("cancellationStatus");
+    const search = (params.get("search") || "").trim().slice(0, 100);
+
+    if (status && status !== "All" && !ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) {
+      return NextResponse.json({ error: "Invalid order status" }, { status: 400 });
+    }
+    if (
+      cancellationStatus &&
+      cancellationStatus !== "All" &&
+      !CANCELLATION_STATUSES.includes(
+        cancellationStatus as (typeof CANCELLATION_STATUSES)[number]
+      )
+    ) {
+      return NextResponse.json({ error: "Invalid cancellation status" }, { status: 400 });
+    }
+
+    const query: Record<string, unknown> = {};
+    if (status && status !== "All") query.status = status;
+    if (cancellationStatus && cancellationStatus !== "All") {
+      query["cancellation.status"] = cancellationStatus;
+    }
+    if (search) {
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.$or = [
+        { "customer.name": { $regex: escapedSearch, $options: "i" } },
+        { "customer.phone": { $regex: escapedSearch, $options: "i" } },
+        {
+          $expr: {
+            $regexMatch: {
+              input: { $toString: "$_id" },
+              regex: escapedSearch,
+              options: "i",
+            },
+          },
+        },
+      ];
+    }
+
+    const [orders, total, statusCounts] = await Promise.all([
+      Order.find(query)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Order.countDocuments(query),
+      Order.aggregate<{ _id: string; count: number }>([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    return NextResponse.json(
+      {
+        orders,
+        total,
+        page,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+        statusCounts: Object.fromEntries(statusCounts.map(({ _id, count }) => [_id, count])),
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("GET Admin Orders Error:", error);
     return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 });
   }
 }

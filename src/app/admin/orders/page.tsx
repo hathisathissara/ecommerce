@@ -1,200 +1,360 @@
-// src/app/admin/orders/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Search } from "lucide-react";
 
 interface OrderType {
   _id: string;
   customer: { name: string; email: string; phone: string; address: string };
-  items: Array<{ _id: string; name: string; price: number; quantity: number; image: string; description?: string }>;
   totalAmount: number;
-  couponCode?: string;
-  discountAmount?: number;
   paymentMethod: string;
   paymentStatus?: "Pending" | "Completed" | "RefundPending" | "Refunded";
-  bankSlip?: string;
   status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
   cancellation?: {
     status: "none" | "requested" | "approved" | "rejected" | "cancelled" | "whatsapp_request";
     reason?: string;
-    comments?: string;
   };
   createdAt: string;
 }
 
+type OrderStatus = "All" | OrderType["status"];
+type CancellationStatus = "All" | "requested" | "whatsapp_request" | "approved" | "rejected" | "cancelled";
+
+const ORDER_TABS: OrderStatus[] = [
+  "All",
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+];
+
+const STATUS_STYLES: Record<OrderType["status"], string> = {
+  Pending: "bg-amber-50 text-amber-800",
+  Confirmed: "bg-neutral-100 text-neutral-700",
+  Processing: "bg-neutral-900 text-white",
+  Shipped: "bg-neutral-200 text-neutral-800",
+  Delivered: "bg-neutral-100 text-neutral-500",
+  Cancelled: "bg-neutral-100 text-neutral-400",
+};
+
+const CANCELLATION_LABELS: Record<Exclude<CancellationStatus, "All">, string> = {
+  requested: "Requested",
+  whatsapp_request: "WhatsApp request",
+  approved: "Approved",
+  rejected: "Rejected",
+  cancelled: "Directly cancelled",
+};
+
 export default function AdminOrders() {
   const [orders, setOrders] = useState<OrderType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<
-    "All" | "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled"
-  >("All");
-  const [cancelFilter, setCancelFilter] = useState<
-    "All" | "requested" | "whatsapp_request" | "approved" | "rejected" | "cancelled"
-  >("All");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [retryCount, setRetryCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [activeTab, setActiveTab] = useState<OrderStatus>("All");
+  const [cancelFilter, setCancelFilter] = useState<CancellationStatus>("All");
   const router = useRouter();
-
-  const fetchOrders = async () => {
-    try {
-      const res = await fetch("/api/admin/orders");
-      if (res.ok) setOrders(await res.json());
-    } catch (err) {
-      console.error("Failed to fetch orders", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const pageSize = 10;
 
   useEffect(() => {
-    fetchOrders();
-  }, []);
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+      setCurrentPage(1);
+      setLoading(true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
 
-  // dynamic filtering
-  const filteredOrders = orders.filter((order) => {
-    const matchesTab = activeTab === "All" ? true : order.status === activeTab;
-    const cancelStatus = order.cancellation?.status || "none";
-    const matchesCancel = cancelFilter === "All" ? true : cancelStatus === cancelFilter;
-    const matchesName = order.customer.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesPhone = order.customer.phone.includes(searchTerm);
-    const matchesId = order._id.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesTab && matchesCancel && (matchesName || matchesPhone || matchesId);
-  });
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      page: String(currentPage),
+      limit: String(pageSize),
+      status: activeTab,
+      cancellationStatus: cancelFilter,
+      search: debouncedSearch,
+    });
+
+    const loadOrders = async () => {
+      try {
+        const response = await fetch(`/api/admin/orders?${params}`, {
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load orders.");
+        }
+        setOrders(data.orders);
+        setTotalOrders(data.total);
+        setTotalPages(data.totalPages);
+        setStatusCounts(data.statusCounts || {});
+        setError("");
+      } catch (loadError) {
+        if (controller.signal.aborted) return;
+        setError(
+          loadError instanceof Error ? loadError.message : "Failed to load orders."
+        );
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    void loadOrders();
+    return () => controller.abort();
+  }, [activeTab, cancelFilter, currentPage, debouncedSearch, retryCount]);
+
+  const allCount = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6 sm:p-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        
-        {/* Title & Search bar */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Manage Orders 📦</h1>
-            <p className="text-xs sm:text-sm text-gray-500 mt-1">Review orders list, check bank slips, and handle status updates.</p>
-          </div>
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by Name, Phone or Order ID..."
-            className="px-4 py-2.5 border border-gray-200 rounded-xl text-xs outline-none focus:ring-1 focus:ring-gray-900 w-full sm:w-64 bg-white text-gray-900"
+    <div className="mx-auto max-w-[1500px] space-y-5 px-4 py-6 sm:px-7 sm:py-8">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-neutral-400">
+            Sales
+          </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Track fulfillment, payments, and cancellation requests.
+          </p>
+        </div>
+        <label className="relative block w-full sm:max-w-xs">
+          <Search
+            size={15}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
           />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search name, phone, or order ID"
+            aria-label="Search orders by customer, phone, or order ID"
+            className="h-10 w-full rounded-xl border border-neutral-200 bg-white pl-9 pr-3 text-xs outline-none transition focus:border-neutral-700"
+          />
+        </label>
+      </div>
+
+      <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
+        <div className="flex flex-col justify-between gap-4 border-b border-neutral-100 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
+          <div>
+            <h2 className="text-sm font-black text-neutral-950">Orders</h2>
+            <p className="mt-1 text-[10px] text-neutral-400">
+              {loading ? "Updating order list…" : `${totalOrders.toLocaleString()} matching orders`}
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-[10px] font-semibold text-neutral-500">
+            Cancellation
+            <select
+              value={cancelFilter}
+              onChange={(event) => {
+                setLoading(true);
+                setCancelFilter(event.target.value as CancellationStatus);
+                setCurrentPage(1);
+              }}
+              className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[10px] font-semibold text-neutral-700"
+            >
+              <option value="All">All requests</option>
+              {Object.entries(CANCELLATION_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
-        {/* ⚡ FULL-WIDTH ORDERS LIST TABLE ⚡ */}
-        {loading ? (
-          <p className="text-center py-20 text-gray-500 text-sm">Loading orders...</p>
-        ) : (
-          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-sm space-y-5">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-3">
-              <h2 className="text-lg font-bold text-gray-900">All Orders ({filteredOrders.length})</h2>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-bold text-gray-500">Cancellation:</span>
-                <select
-                  value={cancelFilter}
-                  onChange={(e) => setCancelFilter(e.target.value as typeof cancelFilter)}
-                  className="px-3 py-1.5 border border-gray-200 rounded-xl bg-white font-semibold text-xs outline-none"
+        <div className="flex gap-1 overflow-x-auto border-b border-neutral-100 px-4 pt-3 sm:px-6">
+          {ORDER_TABS.map((tab) => {
+            const count =
+              tab === "All"
+                ? allCount
+                : statusCounts[tab] || 0;
+            const selected = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setActiveTab(tab);
+                  setCurrentPage(1);
+                }}
+                aria-pressed={selected}
+                className={`mb-[-1px] inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[10px] font-bold transition ${
+                  selected
+                    ? "border-neutral-950 text-neutral-950"
+                    : "border-transparent text-neutral-400 hover:text-neutral-700"
+                }`}
+              >
+                {tab}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[9px] ${
+                    selected ? "bg-neutral-950 text-white" : "bg-neutral-100 text-neutral-500"
+                  }`}
                 >
-                  <option value="All">All</option>
-                  <option value="requested">Requested (Pending Approval)</option>
-                  <option value="whatsapp_request">WhatsApp Requests</option>
-                  <option value="approved">Approved</option>
-                  <option value="cancelled">Direct Cancelled</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </div>
-            </div>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-            {/* Filter Tabs */}
-            <div className="flex overflow-x-auto gap-2 pb-3 scrollbar-thin scrollbar-thumb-gray-100 scrollbar-track-transparent">
-              {(["All", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"] as const).map((tab) => {
-                const count = tab === "All" ? orders.length : orders.filter((o) => o.status === tab).length;
-                const isSelected = activeTab === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
-                      isSelected ? "bg-black text-white border-black" : "bg-gray-50 text-gray-500 border-gray-100 hover:bg-gray-100"
-                    }`}
-                  >
-                    <span>{tab}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                      isSelected ? "bg-white/20 text-white" : "bg-gray-200 text-gray-600"
-                    }`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {filteredOrders.length === 0 ? (
-              <p className="text-gray-500 text-center py-12 text-sm">No matching orders found.</p>
-            ) : (
-              <div className="overflow-x-auto border border-gray-100 rounded-2xl">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b bg-gray-50 text-gray-400 font-bold uppercase tracking-widest text-[10px]">
-                      <th className="p-4">Order ID</th>
-                      <th className="p-4">Customer Name</th>
-                      <th className="p-4">Placed Date</th>
-                      <th className="p-4">Payment</th>
-                      <th className="p-4">Total Amount</th>
-                      <th className="p-4">Status</th>
-                      <th className="p-4 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {filteredOrders.map((order) => (
-                      <tr 
-                        key={order._id} 
-                        className="hover:bg-gray-50/50 transition cursor-pointer"
-                        // ⚡ Once a row is clicked, it will be sent to the dynamic details page ⚡
-                        onClick={() => router.push(`/admin/orders/${order._id}`)}
-                      >
-                        <td className="p-4 font-mono font-bold text-gray-500">#{order._id.substring(18)}</td>
-                        <td className="p-4 font-bold text-gray-900">{order.customer.name}</td>
-                        <td className="p-4 text-gray-500">{new Date(order.createdAt).toLocaleDateString()}</td>
-                        <td className="p-4 text-gray-500">{order.paymentMethod === "COD" ? "💵 COD" : "🏦 Bank"}</td>
-                        <td className="p-4 font-bold text-gray-900">LKR {order.totalAmount.toLocaleString()}</td>
-                        <td className="p-4">
-                          <div className="flex flex-col gap-1 items-start">
-                            <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${
-                              order.status === "Pending" ? "bg-yellow-100 text-yellow-700" :
-                              order.status === "Confirmed" ? "bg-indigo-100 text-indigo-700" :
-                              order.status === "Processing" ? "bg-blue-100 text-blue-700" :
-                              order.status === "Shipped" || order.status === "Delivered" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                            }`}>
-                              {order.status}
-                            </span>
-                            {order.cancellation?.status && order.cancellation.status !== "none" && (
-                              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                                order.cancellation.status === "requested" || order.cancellation.status === "whatsapp_request"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : order.cancellation.status === "rejected"
-                                  ? "bg-gray-200 text-gray-700"
-                                  : "bg-red-50 text-red-700"
-                              }`}>
-                                Cancel: {order.cancellation.status.replace("_", " ")}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4 text-center">
-                          <span className="text-xs bg-gray-100 text-gray-800 hover:bg-black hover:text-white px-3 py-1.5 rounded-xl font-bold transition">
-                            View Details ➔
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        {error && (
+          <div className="mx-4 mt-4 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-700 sm:mx-6">
+            <p role="alert">{error}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setLoading(true);
+                setRetryCount((count) => count + 1);
+              }}
+              className="mt-2 font-bold underline underline-offset-2"
+            >
+              Retry
+            </button>
           </div>
         )}
-      </div>
+
+        <div className="relative min-h-56">
+          {loading && (
+            <div className="absolute inset-0 z-10 grid place-items-center bg-white/75 text-xs font-semibold text-neutral-400 backdrop-blur-[1px]">
+              Loading orders…
+            </div>
+          )}
+          {orders.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[790px] text-left">
+                <thead>
+                  <tr>
+                    <th className="px-5 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400 sm:px-6">
+                      Order
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Customer
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Date
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Payment
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Total
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Status
+                    </th>
+                    <th className="px-5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-neutral-400 sm:px-6">
+                      Details
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order._id} className="border-b border-neutral-100 last:border-0">
+                      <td className="px-5 py-3.5 font-mono text-[10px] font-bold text-neutral-500 sm:px-6">
+                        #{order._id.slice(-8).toUpperCase()}
+                      </td>
+                      <td className="max-w-48 px-4 py-3.5">
+                        <p className="truncate text-[11px] font-bold text-neutral-800">
+                          {order.customer?.name || "Customer"}
+                        </p>
+                        <p className="mt-0.5 text-[9px] text-neutral-400">
+                          {order.customer?.phone || "No phone"}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[10px] text-neutral-500">
+                        {new Date(order.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="text-[10px] font-semibold text-neutral-700">
+                          {order.paymentMethod === "COD" ? "Cash on delivery" : "Bank transfer"}
+                        </p>
+                        <p className="mt-0.5 text-[9px] text-neutral-400">
+                          {order.paymentStatus || "Pending"}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[10px] font-bold text-neutral-800">
+                        LKR {order.totalAmount.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${STATUS_STYLES[order.status]}`}
+                          >
+                            {order.status}
+                          </span>
+                          {order.cancellation?.status &&
+                            order.cancellation.status !== "none" && (
+                              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[8px] font-bold text-neutral-500">
+                                {order.cancellation.status.replace("_", " ")}
+                              </span>
+                            )}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right sm:px-6">
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/admin/orders/${order._id}`)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[9px] font-bold text-neutral-600 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-white"
+                        >
+                          View <ArrowRight size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : !loading && !error ? (
+            <div className="grid min-h-56 place-items-center px-6 text-center">
+              <div>
+                <p className="text-sm font-bold text-neutral-700">No orders found</p>
+                <p className="mt-1 text-xs text-neutral-400">
+                  Try changing your search or filters.
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-neutral-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-[10px] font-medium text-neutral-400">
+            Page {currentPage} of {totalPages}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={currentPage <= 1 || loading}
+              onClick={() => {
+                setLoading(true);
+                setCurrentPage((page) => Math.max(1, page - 1));
+              }}
+              className="h-9 rounded-lg border border-neutral-200 px-3 text-[10px] font-bold text-neutral-600 transition hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={currentPage >= totalPages || loading}
+              onClick={() => {
+                setLoading(true);
+                setCurrentPage((page) => Math.min(totalPages, page + 1));
+              }}
+              className="h-9 rounded-lg border border-neutral-200 px-3 text-[10px] font-bold text-neutral-600 transition hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

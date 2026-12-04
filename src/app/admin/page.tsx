@@ -1,407 +1,562 @@
-// src/app/admin/page.tsx
 import connectDB from "@/lib/db";
 import Product from "@/models/Product";
 import Order from "@/models/Order";
 import Link from "next/link";
 import Image from "next/image";
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Box,
+  CircleDollarSign,
+  Package,
+  ShoppingBag,
+  TrendingUp,
+} from "lucide-react";
 
 export const revalidate = 5;
+
+const currency = new Intl.NumberFormat("en-LK", { maximumFractionDigits: 0 });
+const variantsCount = { $size: { $ifNull: ["$variants", []] } };
+const stockAlertQuery = {
+  $or: [
+    {
+      $expr: {
+        $and: [
+          { $eq: [variantsCount, 0] },
+          { $lte: ["$stock", { $ifNull: ["$lowStockAlert", 5] }] },
+        ],
+      },
+    },
+    {
+      $expr: {
+        $gt: [
+          {
+            $size: {
+              $filter: {
+                input: { $ifNull: ["$variants", []] },
+                as: "variant",
+                cond: {
+                  $lte: ["$$variant.stock", { $ifNull: ["$lowStockAlert", 5] }],
+                },
+              },
+            },
+          },
+          0,
+        ],
+      },
+    },
+  ],
+};
+
+function getTrendPath(values: number[], width: number, height: number) {
+  const max = Math.max(...values, 1);
+  const points = values.map((value, index) => {
+    const x = 12 + (index * (width - 24)) / Math.max(values.length - 1, 1);
+    const y = height - 12 - (value / max) * (height - 28);
+    return [x, y] as const;
+  });
+  return {
+    line: points.map(([x, y]) => `${x},${y}`).join(" "),
+    area: `12,${height - 12} ${points.map(([x, y]) => `${x},${y}`).join(" ")} ${width - 12},${height - 12}`,
+  };
+}
 
 export default async function AdminDashboard() {
   await connectDB();
 
-  const productCount = await Product.countDocuments();
-  const orderCount = await Order.countDocuments();
-  const pendingOrdersCount = await Order.countDocuments({ status: "Pending" });
-  const processingOrdersCount = await Order.countDocuments({ status: "Processing" });
-  const shippedOrdersCount = await Order.countDocuments({ status: "Shipped" });
-  const deliveredOrdersCount = await Order.countDocuments({ status: "Delivered" });
+  const trendStart = new Date();
+  trendStart.setUTCHours(0, 0, 0, 0);
+  trendStart.setUTCDate(trendStart.getUTCDate() - 6);
 
-  const completedOrders = await Order.find({ status: { $ne: "Cancelled" } });
-  const totalRevenue = completedOrders.reduce((acc, order) => acc + order.totalAmount, 0);
+  const [productCount, orderStats, revenueStats, recentOrders, lowStockCount, lowStockProducts, outOfStockCount, trendRows, topProducts] =
+    await Promise.all([
+      Product.countDocuments(),
+      Order.aggregate<{ _id: string; count: number }>([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      Order.aggregate<{ _id: null; revenue: number }>([
+        { $match: { status: { $ne: "Cancelled" } } },
+        { $group: { _id: null, revenue: { $sum: "$totalAmount" } } },
+      ]),
+      Order.find()
+        .select("customer.name totalAmount paymentMethod status createdAt")
+        .sort({ createdAt: -1 })
+        .limit(7)
+        .lean(),
+      Product.countDocuments(stockAlertQuery),
+      Product.find(stockAlertQuery)
+        .select("name stock images variants lowStockAlert")
+        .sort({ stock: 1 })
+        .limit(8)
+        .lean(),
+      Product.countDocuments({
+        $or: [
+          {
+            $expr: {
+              $and: [{ $eq: [variantsCount, 0] }, { $lte: ["$stock", 0] }],
+            },
+          },
+          { variants: { $elemMatch: { stock: { $lte: 0 } } } },
+        ],
+      }),
+      Order.aggregate<{ _id: string; revenue: number }>([
+        {
+          $match: {
+            status: { $ne: "Cancelled" },
+            createdAt: { $gte: trendStart },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" },
+            },
+            revenue: { $sum: "$totalAmount" },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Order.aggregate<{ _id: string; quantity: number; revenue: number }>([
+        { $match: { status: { $ne: "Cancelled" } } },
+        { $unwind: "$items" },
+        {
+          $group: {
+            _id: "$items.name",
+            quantity: { $sum: "$items.quantity" },
+            revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+          },
+        },
+        { $sort: { quantity: -1, revenue: -1 } },
+        { $limit: 5 },
+      ]),
+    ]);
 
-  const recentOrders = await Order.find().sort({ createdAt: -1 }).limit(6);
-
-  const lowStockProducts = await Product.find({
-    $or: [
-      { $expr: { $lte: ["$stock", { $ifNull: ["$lowStockAlert", 5] }] } },
-      { variants: { $elemMatch: { stock: { $lte: 5 } } } }
-    ]
-  }).select("name stock images variants lowStockAlert").limit(8);
-
-  const lowStockCount = lowStockProducts.length;
-  const hasOutOfStock = lowStockProducts.some((p) => {
-    if (p.variants && p.variants.length > 0) {
-      return p.variants.some((v: { stock?: number }) => (v.stock || 0) <= 0);
-    }
-    return p.stock <= 0;
+  const ordersByStatus = new Map(orderStats.map((row) => [row._id, row.count]));
+  const totalOrders = orderStats.reduce((sum, row) => sum + row.count, 0);
+  const totalRevenue = revenueStats[0]?.revenue || 0;
+  const trendByDate = new Map(trendRows.map((row) => [row._id, row.revenue]));
+  const salesTrend = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(trendStart);
+    date.setUTCDate(date.getUTCDate() + index);
+    const key = date.toISOString().slice(0, 10);
+    return {
+      date,
+      label: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(date),
+      revenue: trendByDate.get(key) || 0,
+    };
   });
+  const chart = getTrendPath(salesTrend.map((day) => day.revenue), 600, 174);
+  const maxTrendRevenue = Math.max(...salesTrend.map((day) => day.revenue), 0);
+  const statusSummary = [
+    { label: "Pending", count: ordersByStatus.get("Pending") || 0, color: "bg-amber-400" },
+    { label: "Processing", count: ordersByStatus.get("Processing") || 0, color: "bg-neutral-700" },
+    { label: "Shipped", count: ordersByStatus.get("Shipped") || 0, color: "bg-neutral-500" },
+    { label: "Delivered", count: ordersByStatus.get("Delivered") || 0, color: "bg-neutral-300" },
+  ];
 
-  // Today's date for greeting
-  const now = new Date();
-  const hours = now.getHours();
-  const greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
+  const statCards = [
+    {
+      label: "Gross revenue",
+      value: `LKR ${currency.format(totalRevenue)}`,
+      detail: "All orders excluding cancelled",
+      icon: CircleDollarSign,
+      href: "/admin/orders",
+    },
+    {
+      label: "Total orders",
+      value: totalOrders.toLocaleString(),
+      detail: `${(ordersByStatus.get("Pending") || 0).toLocaleString()} awaiting action`,
+      icon: ShoppingBag,
+      href: "/admin/orders",
+    },
+    {
+      label: "Products",
+      value: productCount.toLocaleString(),
+      detail: "Items in your catalog",
+      icon: Package,
+      href: "/admin/products",
+    },
+    {
+      label: "Stock alerts",
+      value: lowStockCount.toLocaleString(),
+      detail: outOfStockCount
+        ? `${outOfStockCount.toLocaleString()} product(s) out of stock`
+        : "Inventory levels to review",
+      icon: Box,
+      href: "#stock-alerts",
+      urgent: outOfStockCount > 0,
+    },
+  ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-h-screen">
-
-      {/* ──────────── Hero Header ──────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-gray-900 via-gray-800 to-gray-950 rounded-3xl p-8 sm:p-10 shadow-2xl shadow-gray-900/20">
-        <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23ffffff\' fill-opacity=\'1\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")' }} />
-        <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <p className="text-gray-400 text-xs font-bold uppercase tracking-[0.2em] mb-2">{greeting} 👋</p>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
-              Dashboard Overview
-            </h1>
-            <p className="text-gray-400 text-xs sm:text-sm mt-2 max-w-md">
-              Monitor your store performance, track sales and inventory in real-time.
-            </p>
-          </div>
-          <div className="flex gap-3">
-            <Link href="/admin/products/new" className="bg-white text-gray-900 px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-100 transition duration-200 shadow-lg shadow-white/10 flex items-center gap-2">
-              <span>➕</span> Add Product
-            </Link>
-            <Link href="/admin/orders" className="bg-white/10 text-white border border-white/20 px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-white/20 transition duration-200 flex items-center gap-2">
-              <span>📦</span> Orders
-            </Link>
-          </div>
+    <div className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
+      <section className="flex flex-col justify-between gap-5 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:p-7">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-neutral-400">
+            Store overview
+          </p>
+          <h2 className="mt-2 text-2xl font-black tracking-tight text-neutral-950 sm:text-3xl">
+            Good to see you.
+          </h2>
+          <p className="mt-1 max-w-xl text-xs leading-5 text-neutral-500 sm:text-sm">
+            A live snapshot of sales, orders, and inventory across your store.
+          </p>
         </div>
-      </div>
-
-
-      {/* ──────────── KPI Stats Row ──────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-
-        {/* Revenue Card - Premium Gradient */}
-        <Link href="/admin/orders" className="col-span-2 lg:col-span-1 block group">
-          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500 to-emerald-600 p-6 rounded-2xl shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-all duration-300 group-hover:scale-[1.02]">
-            <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-6 translate-x-6" />
-            <div className="relative z-10 space-y-2">
-              <span className="block text-[10px] font-bold text-emerald-100 uppercase tracking-widest">Total Revenue</span>
-              <span className="block text-2xl sm:text-3xl font-black text-white">LKR {totalRevenue.toLocaleString()}</span>
-            </div>
-          </div>
-        </Link>
-
-        {/* Total Orders */}
-        <Link href="/admin/orders" className="block group">
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 group-hover:border-gray-300 transition-all duration-300 group-hover:shadow-md group-hover:scale-[1.02] h-full">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-lg">📦</div>
-              <span className="text-[9px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full uppercase">{pendingOrdersCount} pending</span>
-            </div>
-            <span className="block text-2xl font-black text-gray-900">{orderCount.toLocaleString()}</span>
-            <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Total Orders</span>
-          </div>
-        </Link>
-
-        {/* Total Products */}
-        <Link href="/admin/products" className="block group">
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 group-hover:border-gray-300 transition-all duration-300 group-hover:shadow-md group-hover:scale-[1.02] h-full">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl bg-violet-50 flex items-center justify-center text-lg">🛍️</div>
-            </div>
-            <span className="block text-2xl font-black text-gray-900">{productCount.toLocaleString()}</span>
-            <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Total Products</span>
-          </div>
-        </Link>
-
-        {/* Pending Orders */}
-        <Link href="/admin/orders" className="block group">
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 group-hover:border-gray-300 transition-all duration-300 group-hover:shadow-md group-hover:scale-[1.02] h-full">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-lg">⏳</div>
-            </div>
-            <span className="block text-2xl font-black text-gray-900">{pendingOrdersCount.toLocaleString()}</span>
-            <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Pending Orders</span>
-          </div>
-        </Link>
-
-        {/* ⚠️ Low Stock - Dynamic Pulsing Card */}
-        <Link href="#low-stock-alerts" className="block group">
-          <div className={`p-5 rounded-2xl border transition-all duration-300 group-hover:scale-[1.02] h-full ${
-            hasOutOfStock
-              ? 'bg-gradient-to-br from-red-50 to-red-100 border-red-200 shadow-lg shadow-red-500/10 animate-pulse'
-              : lowStockCount > 0
-              ? 'bg-gradient-to-br from-amber-50 to-amber-100/50 border-amber-200 group-hover:shadow-md'
-              : 'bg-gradient-to-br from-green-50 to-green-100/50 border-green-200 group-hover:shadow-md'
-          }`}>
-            <div className="flex items-center justify-between mb-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${
-                hasOutOfStock ? 'bg-red-200/60' : lowStockCount > 0 ? 'bg-amber-200/60' : 'bg-green-200/60'
-              }`}>⚠️</div>
-              {hasOutOfStock && (
-                <span className="text-[9px] font-bold text-red-600 bg-red-200/60 px-2 py-0.5 rounded-full uppercase">critical</span>
-              )}
-            </div>
-            <span className={`block text-2xl font-black ${
-              hasOutOfStock ? 'text-red-700' : lowStockCount > 0 ? 'text-amber-700' : 'text-green-700'
-            }`}>
-              {lowStockCount > 0 ? lowStockCount : '✓ OK'}
-            </span>
-            <span className={`block text-[10px] font-bold uppercase tracking-widest mt-1 ${
-              hasOutOfStock ? 'text-red-500' : lowStockCount > 0 ? 'text-amber-600' : 'text-green-600'
-            }`}>
-              {hasOutOfStock ? '🚨 Critical Stock' : 'Low Stock'}
-            </span>
-          </div>
-        </Link>
-      </div>
-
-
-      {/* ──────────── Order Status Pipeline ──────────── */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
-        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-5">Order Pipeline</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="relative overflow-hidden rounded-xl border p-4 bg-amber-50/50 border-amber-100">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-base">⏳</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-600">Pending</span>
-            </div>
-            <span className="text-2xl font-black text-amber-700">{pendingOrdersCount}</span>
-          </div>
-          <div className="relative overflow-hidden rounded-xl border p-4 bg-blue-50/50 border-blue-100">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-base">⚙️</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-blue-600">Processing</span>
-            </div>
-            <span className="text-2xl font-black text-blue-700">{processingOrdersCount}</span>
-          </div>
-          <div className="relative overflow-hidden rounded-xl border p-4 bg-violet-50/50 border-violet-100">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-base">🚚</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-violet-600">Shipped</span>
-            </div>
-            <span className="text-2xl font-black text-violet-700">{shippedOrdersCount}</span>
-          </div>
-          <div className="relative overflow-hidden rounded-xl border p-4 bg-emerald-50/50 border-emerald-100">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-base">✅</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">Delivered</span>
-            </div>
-            <span className="text-2xl font-black text-emerald-700">{deliveredOrdersCount}</span>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/products/new"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-neutral-950 px-4 text-xs font-bold text-white transition hover:bg-neutral-700"
+          >
+            <Package size={15} />
+            Add product
+          </Link>
+          <Link
+            href="/admin/orders"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 text-xs font-bold text-neutral-700 transition hover:border-neutral-400 hover:text-neutral-950"
+          >
+            View orders
+            <ArrowRight size={14} />
+          </Link>
         </div>
-      </div>
+      </section>
 
-
-      {/* ──────────── Main Content Grid ──────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-
-        {/* ──── Left Column: Recent Orders & Stock Alerts ──── */}
-        <div className="lg:col-span-8 space-y-8">
-          
-          {/* Recent Orders Panel */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="flex justify-between items-center p-6 pb-4 border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gray-900 flex items-center justify-center text-sm text-white">📋</div>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {statCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Link
+              key={card.label}
+              href={card.href}
+              className={`group rounded-2xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                card.urgent ? "border-neutral-950" : "border-neutral-200"
+              }`}
+            >
+              <div className="flex items-start justify-between">
                 <div>
-                  <h2 className="text-sm sm:text-base font-black text-gray-900">Recent Orders</h2>
-                  <p className="text-[10px] text-gray-400 font-medium">Latest customer transactions</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-400">
+                    {card.label}
+                  </p>
+                  <p className="mt-3 break-words text-2xl font-black tracking-tight text-neutral-950">
+                    {card.value}
+                  </p>
                 </div>
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-neutral-100 text-neutral-700">
+                  <Icon size={17} strokeWidth={1.8} />
+                </span>
               </div>
-              <Link
-                href="/admin/orders"
-                className="text-[10px] text-gray-500 hover:text-gray-950 font-bold uppercase tracking-widest hover:underline transition"
-              >
-                View All →
-              </Link>
-            </div>
+              <div className="mt-4 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-medium text-neutral-500">{card.detail}</span>
+                <ArrowUpRight
+                  size={14}
+                  className="shrink-0 text-neutral-300 transition group-hover:text-neutral-900"
+                />
+              </div>
+            </Link>
+          );
+        })}
+      </section>
 
-            {recentOrders.length === 0 ? (
-              <div className="text-center py-16 space-y-3">
-                <span className="text-4xl">📭</span>
-                <p className="text-gray-400 text-xs font-medium">No orders placed yet.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-gray-50/80 text-gray-400 font-bold uppercase tracking-widest text-[9px]">
-                      <th className="p-4 pl-6">Customer</th>
-                      <th className="p-4">Payment</th>
-                      <th className="p-4">Amount</th>
-                      <th className="p-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {recentOrders.map((order) => {
-                      const statusConfig: Record<string, { bg: string; text: string; dot: string }> = {
-                        Pending: { bg: "bg-amber-50", text: "text-amber-700", dot: "bg-amber-400" },
-                        Processing: { bg: "bg-blue-50", text: "text-blue-700", dot: "bg-blue-400" },
-                        Shipped: { bg: "bg-violet-50", text: "text-violet-700", dot: "bg-violet-400" },
-                        Delivered: { bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-emerald-400" },
-                        Cancelled: { bg: "bg-red-50", text: "text-red-700", dot: "bg-red-400" },
-                      };
-                      const sc = statusConfig[order.status] || statusConfig.Pending;
-                      return (
-                        <tr key={order._id.toString()} className="hover:bg-gray-50/80 transition-colors">
-                          <td className="p-4 pl-6">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-[10px] font-black text-gray-600 uppercase flex-shrink-0">
-                                {order.customer.name.charAt(0)}
-                              </div>
-                              <span className="font-bold text-gray-900 truncate max-w-[140px]">{order.customer.name}</span>
-                            </div>
-                          </td>
-                          <td className="p-4">
-                            <span className="inline-flex items-center gap-1.5 text-gray-500 font-medium">
-                              {order.paymentMethod === "COD" ? "💵" : "🏦"}
-                              <span className="text-[10px]">{order.paymentMethod === "COD" ? "Cash" : "Bank"}</span>
-                            </span>
-                          </td>
-                          <td className="p-4 font-black text-gray-900">
-                            LKR {order.totalAmount.toLocaleString()}
-                          </td>
-                          <td className="p-4">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wide ${sc.bg} ${sc.text}`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
-                              {order.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+                Sales analytics
+              </p>
+              <h3 className="mt-1 text-lg font-black tracking-tight text-neutral-950">
+                Last 7 days
+              </h3>
+            </div>
+            <div className="rounded-lg bg-neutral-100 px-3 py-1.5 text-[10px] font-bold text-neutral-600">
+              LKR {currency.format(maxTrendRevenue)} peak
+            </div>
           </div>
 
-          {/* 🚨 Low Stock Alerts Table */}
-          <div id="low-stock-alerts" className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${
-            hasOutOfStock ? 'border-red-200' : 'border-gray-100'
-          }`}>
-            <div className="flex justify-between items-center p-6 pb-4 border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${
-                  hasOutOfStock ? 'bg-red-500 text-white' : 'bg-amber-500 text-white'
-                }`}>🚨</div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-black text-gray-900">Low Stock Alerts</h2>
-                  <p className="text-[10px] text-gray-400 font-medium">Products requiring attention</p>
-                </div>
-              </div>
-              <Link
-                href="/admin/products"
-                className="text-[10px] text-gray-500 hover:text-gray-950 font-bold uppercase tracking-widest hover:underline transition"
-              >
-                Manage Inventory →
-              </Link>
+          <div className="mt-5">
+            <div className="mb-2 flex items-center gap-2">
+              <TrendingUp size={15} className="text-neutral-500" />
+              <span className="text-2xl font-black tracking-tight text-neutral-950">
+                LKR {currency.format(salesTrend.reduce((sum, day) => sum + day.revenue, 0))}
+              </span>
+              <span className="text-[10px] font-medium text-neutral-400">total sales</span>
             </div>
-
-            {lowStockProducts.length === 0 ? (
-              <div className="text-center py-16 space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center text-2xl mx-auto">✅</div>
-                <p className="text-gray-400 text-xs font-medium">All stock levels healthy!</p>
+            <div className="w-full overflow-hidden">
+              <svg
+                viewBox="0 0 600 174"
+                role="img"
+                aria-label="Sales revenue trend for the last seven days"
+                className="h-40 w-full overflow-visible"
+                preserveAspectRatio="none"
+              >
+                {[42, 84, 126].map((y) => (
+                  <line
+                    key={y}
+                    x1="12"
+                    x2="588"
+                    y1={y}
+                    y2={y}
+                    stroke="#ededee"
+                    strokeDasharray="3 5"
+                  />
+                ))}
+                <polygon points={chart.area} fill="url(#salesFill)" />
+                <polyline
+                  points={chart.line}
+                  fill="none"
+                  stroke="#171717"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <defs>
+                  <linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#171717" stopOpacity=".13" />
+                    <stop offset="100%" stopColor="#171717" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="flex justify-between px-1 text-[9px] font-semibold text-neutral-400">
+                {salesTrend.map((day) => (
+                  <span key={day.label + day.date.toISOString()}>{day.label}</span>
+                ))}
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-gray-50/80 text-gray-400 font-bold uppercase tracking-widest text-[9px]">
-                      <th className="p-4 pl-6">Product</th>
-                      <th className="p-4">Category</th>
-                      <th className="p-4">Current Stock</th>
-                      <th className="p-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {lowStockProducts.map(prod => {
-                      const threshold = prod.lowStockAlert || 5;
-                      const hasVariants = prod.variants && prod.variants.length > 0;
-                      const alertItems: Array<{ label: string; stock: number; isOut: boolean }> = [];
-
-                      if (hasVariants) {
-                        prod.variants.forEach((v: { size?: string; color?: string; stock?: number }) => {
-                          const st = v.stock || 0;
-                          if (st <= threshold) {
-                            const parts = [v.size, v.color].filter(Boolean).join(' / ');
-                            alertItems.push({ label: parts || 'Default', stock: st, isOut: st <= 0 });
-                          }
-                        });
-                      } else {
-                        alertItems.push({ label: 'Standard', stock: prod.stock, isOut: prod.stock <= 0 });
-                      }
-                      
-                      if (alertItems.length === 0) return null;
-
-                      return (
-                        <tr key={prod._id.toString()} className="hover:bg-gray-50/80 transition-colors">
-                          <td className="p-4 pl-6">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded bg-gray-100 overflow-hidden relative border border-gray-200 shadow-sm flex-shrink-0">
-                                {prod.images && prod.images[0] && (
-                                  <Image src={prod.images[0]} alt="" fill unoptimized className="object-cover" />
-                                )}
-                              </div>
-                              <Link href={`/admin/products/${prod._id.toString()}/edit`} className="font-bold text-gray-900 truncate max-w-[200px] hover:underline">
-                                {prod.name}
-                              </Link>
-                            </div>
-                          </td>
-                          <td className="p-4 text-gray-500 font-medium">
-                            {hasVariants ? 'Variants' : 'Standard'}
-                          </td>
-                          <td className="p-4 font-black text-gray-900">
-                            {alertItems.map(a => a.stock).join(', ')}
-                          </td>
-                          <td className="p-4">
-                            <div className="flex flex-wrap gap-1.5">
-                              {alertItems.map((item, idx) => (
-                                <span key={idx} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-bold uppercase tracking-wide ${
-                                  item.isOut ? 'bg-red-50 text-red-700 border border-red-100' : 'bg-amber-50 text-amber-700 border border-amber-100'
-                                }`}>
-                                  {item.isOut ? 'OUT' : 'LOW'} {item.label !== 'Standard' && item.label !== 'Default' ? `(${item.label})` : ''}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            </div>
           </div>
         </div>
 
-        {/* ──── Right Column ──── */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
+          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+            Order pipeline
+          </p>
+          <h3 className="mt-1 text-lg font-black tracking-tight text-neutral-950">By status</h3>
+          <div className="mt-5 space-y-4">
+            {statusSummary.map((status) => {
+              const share = totalOrders ? Math.round((status.count / totalOrders) * 100) : 0;
+              return (
+                <div key={status.label}>
+                  <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                    <span className="flex items-center gap-2 font-semibold text-neutral-600">
+                      <span className={`h-2 w-2 rounded-full ${status.color}`} />
+                      {status.label}
+                    </span>
+                    <span className="font-bold text-neutral-900">{status.count.toLocaleString()}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100">
+                    <div
+                      className={`h-full rounded-full ${status.color}`}
+                      style={{ width: `${share}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <Link
+            href="/admin/orders"
+            className="mt-6 inline-flex items-center gap-1.5 text-[10px] font-bold text-neutral-500 transition hover:text-neutral-950"
+          >
+            Review all orders <ArrowRight size={13} />
+          </Link>
+        </div>
+      </section>
 
-          {/* Quick Actions */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gray-900 flex items-center justify-center text-xs text-white">⚡</div>
-              <h2 className="text-sm font-black text-gray-900 uppercase tracking-wider">Quick Actions</h2>
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm xl:col-span-2">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-100 px-5 py-4 sm:px-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+                Latest activity
+              </p>
+              <h3 className="mt-1 text-sm font-black text-neutral-950">Recent orders</h3>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: "Products", href: "/admin/products", emoji: "🛍️", color: "from-violet-50 to-violet-100/50 border-violet-100 hover:border-violet-300" },
-                { label: "Categories", href: "/admin/categories", emoji: "📂", color: "from-blue-50 to-blue-100/50 border-blue-100 hover:border-blue-300" },
-                { label: "Gift Boxes", href: "/admin/boxes", emoji: "🎁", color: "from-pink-50 to-pink-100/50 border-pink-100 hover:border-pink-300" },
-                { label: "Banners", href: "/admin/banners", emoji: "🖼️", color: "from-amber-50 to-amber-100/50 border-amber-100 hover:border-amber-300" },
-                { label: "Coupons", href: "/admin/coupons", emoji: "🎟️", color: "from-emerald-50 to-emerald-100/50 border-emerald-100 hover:border-emerald-300" },
-                { label: "Reviews", href: "/admin/reviews", emoji: "⭐", color: "from-orange-50 to-orange-100/50 border-orange-100 hover:border-orange-300" },
-              ].map((action) => (
-                <Link
-                  key={action.label}
-                  href={action.href}
-                  className={`bg-gradient-to-br ${action.color} border p-4 rounded-xl text-center transition-all duration-200 block space-y-1.5 hover:shadow-md hover:scale-[1.03]`}
-                >
-                  <span className="block text-xl">{action.emoji}</span>
-                  <span className="text-[9px] font-bold uppercase tracking-widest block text-gray-700">
-                    {action.label}
+            <Link
+              href="/admin/orders"
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-neutral-500 hover:text-neutral-950"
+            >
+              View all <ArrowRight size={13} />
+            </Link>
+          </div>
+          {recentOrders.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left">
+                <thead>
+                  <tr>
+                    <th className="px-5 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400 sm:px-6">
+                      Customer
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Payment
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Amount
+                    </th>
+                    <th className="px-4 py-3 text-[9px] font-bold uppercase tracking-wider text-neutral-400">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentOrders.map((order) => (
+                    <tr
+                      key={order._id.toString()}
+                      className="border-b border-neutral-100 last:border-0"
+                    >
+                      <td className="px-5 py-3.5 sm:px-6">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-100 text-[10px] font-black uppercase text-neutral-600">
+                            {order.customer?.name?.slice(0, 1) || "?"}
+                          </span>
+                          <div>
+                            <p className="max-w-40 truncate text-[11px] font-bold text-neutral-800">
+                              {order.customer?.name || "Customer"}
+                            </p>
+                            <p className="mt-0.5 text-[9px] text-neutral-400">
+                              {new Date(order.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-[10px] font-medium text-neutral-500">
+                        {order.paymentMethod === "COD" ? "Cash on delivery" : "Bank transfer"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-bold text-neutral-800">
+                        LKR {currency.format(order.totalAmount)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-1 text-[9px] font-bold text-neutral-700">
+                          {order.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="px-6 py-12 text-center text-xs text-neutral-400">
+              Your recent orders will appear here.
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-100 px-5 py-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+                Best sellers
+              </p>
+              <h3 className="mt-1 text-sm font-black text-neutral-950">Top products</h3>
+            </div>
+            <Link
+              href="/admin/products"
+              className="text-[10px] font-bold text-neutral-500 hover:text-neutral-950"
+            >
+              Catalog
+            </Link>
+          </div>
+          {topProducts.length ? (
+            <ol className="divide-y divide-neutral-100">
+              {topProducts.map((product, index) => (
+                <li key={product._id} className="flex items-center gap-3 px-5 py-3.5">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-neutral-100 text-[10px] font-black text-neutral-500">
+                    {index + 1}
                   </span>
-                </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-bold text-neutral-800">{product._id}</p>
+                    <p className="mt-0.5 text-[9px] text-neutral-400">
+                      {product.quantity.toLocaleString()} sold
+                    </p>
+                  </div>
+                  <span className="whitespace-nowrap text-[10px] font-bold text-neutral-700">
+                    LKR {currency.format(product.revenue)}
+                  </span>
+                </li>
               ))}
+            </ol>
+          ) : (
+            <div className="px-5 py-12 text-center text-xs text-neutral-400">
+              Product sales will appear here.
             </div>
-          </div>
+          )}
         </div>
-      </div>
+      </section>
+
+      <section
+        id="stock-alerts"
+        className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-5 py-4 sm:px-6">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+              Inventory
+            </p>
+            <h3 className="mt-1 text-sm font-black text-neutral-950">
+              Stock alerts <span className="text-neutral-400">({lowStockCount})</span>
+            </h3>
+          </div>
+          <Link
+            href="/admin/products"
+            className="inline-flex items-center gap-1.5 text-[10px] font-bold text-neutral-500 hover:text-neutral-950"
+          >
+            Manage inventory <ArrowRight size={13} />
+          </Link>
+        </div>
+        {lowStockProducts.length ? (
+          <ul className="divide-y divide-neutral-100">
+            {lowStockProducts.map((product) => {
+              const threshold = product.lowStockAlert || 5;
+              const variants: Array<{ stock: number }> = product.variants || [];
+              const variantAlerts = variants.filter((variant) => variant.stock <= threshold);
+              const isOut = variants.length
+                ? variantAlerts.some((variant) => variant.stock <= 0)
+                : product.stock <= 0;
+              return (
+                <li key={product._id.toString()}>
+                  <Link
+                    href={`/admin/products/${product._id.toString()}/edit`}
+                    className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-neutral-50 sm:px-6"
+                  >
+                    <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100">
+                      {product.images?.[0] && (
+                        <Image
+                          src={product.images[0]}
+                          alt=""
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-bold text-neutral-800">
+                        {product.name}
+                      </span>
+                      <span className="mt-1 block text-[9px] text-neutral-400">
+                        {variants.length
+                          ? `${variantAlerts.length} low-stock variant(s)`
+                          : `${product.stock} in stock`}
+                      </span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-bold ${
+                        isOut ? "bg-neutral-950 text-white" : "bg-neutral-100 text-neutral-700"
+                      }`}
+                    >
+                      {isOut ? <ArrowDownRight size={12} /> : null}
+                      {isOut ? "Out of stock" : "Low stock"}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="px-6 py-10 text-center text-xs text-neutral-400">
+            All tracked stock levels are healthy.
+          </div>
+        )}
+      </section>
     </div>
   );
 }

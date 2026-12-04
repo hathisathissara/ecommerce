@@ -135,6 +135,8 @@ export default function OrderDetailsClient({ order, settings }: OrderDetailsClie
   const subtotal = order.items.reduce((sum, item) => sum + ((item.discountPrice || item.price) * item.quantity), 0);
   const shippingFee = order.shippingFee || 0;
   const totalAmount = order.totalAmount || 0;
+  const fulfillmentSteps = ["Pending", "Confirmed", "Processing", "Shipped", "Delivered"] as const;
+  const currentStep = fulfillmentSteps.indexOf(status as (typeof fulfillmentSteps)[number]);
   
   let discountAmount = order.discountAmount || 0;
   if (discountAmount === 0 && subtotal + shippingFee > totalAmount) {
@@ -193,6 +195,65 @@ export default function OrderDetailsClient({ order, settings }: OrderDetailsClie
             </button>
           </div>
         </div>
+
+        <section
+          className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6"
+          aria-label="Order fulfillment progress"
+        >
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-400">
+                Fulfillment
+              </p>
+              <h2 className="mt-1 text-sm font-black text-gray-900">Order progress</h2>
+            </div>
+            <p className="text-[10px] font-medium text-gray-400">
+              Placed {new Date(order.createdAt).toLocaleDateString()}
+            </p>
+          </div>
+          {status === "Cancelled" ? (
+            <div className="rounded-xl bg-gray-100 px-4 py-3 text-xs font-bold text-gray-700">
+              Order cancelled
+              {cancellation.status !== "none" && (
+                <span className="ml-2 font-medium text-gray-500">
+                  · {cancellation.status.replace("_", " ")}
+                </span>
+              )}
+            </div>
+          ) : (
+            <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {fulfillmentSteps.map((step, index) => {
+                const isComplete = index <= currentStep;
+                const isCurrent = index === currentStep;
+                return (
+                  <li
+                    key={step}
+                    className="flex items-center gap-2.5 rounded-xl border border-gray-100 p-3 sm:flex-col sm:items-start sm:border-0 sm:p-0"
+                    aria-current={isCurrent ? "step" : undefined}
+                  >
+                    <span
+                      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[10px] font-black ${
+                        isComplete
+                          ? "bg-gray-950 text-white"
+                          : "bg-gray-100 text-gray-400"
+                      }`}
+                    >
+                      {index + 1}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold ${
+                        isCurrent ? "text-gray-950" : isComplete ? "text-gray-600" : "text-gray-400"
+                      }`}
+                    >
+                      {step}
+                      {isCurrent && <span className="ml-1 font-medium text-gray-400">Current</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Left side (col-span-2): Items & Delivery Info */}

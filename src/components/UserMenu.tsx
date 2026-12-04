@@ -15,7 +15,13 @@ import {
   User,
 } from "lucide-react";
 
-export default function UserMenu() {
+export default function UserMenu({
+  variant = "desktop",
+  onNavigate,
+}: {
+  variant?: "desktop" | "mobile";
+  onNavigate?: () => void;
+}) {
   const { user, loading, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -39,33 +45,10 @@ export default function UserMenu() {
   }, [open]);
 
   if (loading) {
+    if (variant === "mobile") {
+      return <div className="h-10 animate-pulse rounded-xl bg-neutral-100" />;
+    }
     return <div className="h-8 w-8 animate-pulse rounded-full bg-gray-100" />;
-  }
-
-  if (!user) {
-    return (
-      <Link
-        href="/login"
-        className="flex items-center gap-1.5 rounded-full p-2 text-xs font-bold text-gray-700 transition hover:bg-gray-50"
-        title="Sign in"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth="2"
-          stroke="currentColor"
-          className="h-5 w-5"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-          />
-        </svg>
-        <span className="hidden sm:inline">Sign In</span>
-      </Link>
-    );
   }
 
   const links = [
@@ -76,6 +59,103 @@ export default function UserMenu() {
     { href: "/account/support", label: "Support", icon: LifeBuoy },
     { href: "/account/settings", label: "Settings", icon: Settings },
   ];
+
+  if (!user) {
+    if (variant === "mobile") {
+      return (
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href="/login"
+            onClick={onNavigate}
+            className="flex min-h-11 items-center justify-center rounded-xl bg-neutral-950 px-3 text-[11px] font-bold text-white transition hover:bg-neutral-700"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/signup"
+            onClick={onNavigate}
+            className="flex min-h-11 items-center justify-center rounded-xl border border-neutral-200 px-3 text-[11px] font-bold text-neutral-700 transition hover:bg-neutral-50"
+          >
+            Create account
+          </Link>
+        </div>
+      );
+    }
+    return (
+      <div className="flex items-center gap-1">
+        <Link
+          href="/login"
+          className="flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-gray-700 transition hover:bg-gray-50"
+          title="Sign in"
+        >
+          <User size={18} strokeWidth={1.8} aria-hidden="true" />
+          <span className="hidden sm:inline">Sign in</span>
+        </Link>
+        <Link
+          href="/signup"
+          className="hidden min-h-9 items-center rounded-full border border-neutral-200 px-3 text-[10px] font-bold text-neutral-600 transition hover:border-neutral-400 hover:text-neutral-950 lg:inline-flex"
+        >
+          Register
+        </Link>
+      </div>
+    );
+  }
+
+  if (variant === "mobile") {
+    return (
+      <div className="space-y-1">
+        <div className="mb-2 flex items-center gap-3 rounded-xl bg-neutral-50 px-3 py-3">
+          {user.image ? (
+            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full">
+              <Image src={user.image} alt={user.name} fill unoptimized className="object-cover" />
+            </div>
+          ) : (
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-neutral-950 text-xs font-bold text-white">
+              {user.name[0]?.toUpperCase()}
+            </span>
+          )}
+          <span className="min-w-0">
+            <span className="block truncate text-[11px] font-bold text-neutral-900">{user.name}</span>
+            <span className="block truncate text-[9px] text-neutral-400">{user.email}</span>
+          </span>
+        </div>
+        {[
+          { href: "/account", label: "My account", icon: LayoutDashboard },
+          { href: "/account/orders", label: "My orders", icon: ShoppingBag },
+          { href: "/account/profile", label: "Profile", icon: User },
+          { href: "/account/support", label: "Support", icon: LifeBuoy },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.();
+              }}
+              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
+            >
+              <Icon size={16} className="text-neutral-400" />
+              {item.label}
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={async () => {
+            await logout();
+            setOpen(false);
+            onNavigate?.();
+          }}
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
+        >
+          <LogOut size={16} className="text-neutral-400" />
+          Sign out
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="relative" ref={containerRef}>

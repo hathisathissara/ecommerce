@@ -4,53 +4,30 @@
 import { useCart } from "@/context/CartContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import Image from "next/image";
+import type { StoreSettings } from "@/types/storefront";
 
-interface DbSettingsType {
-  storeName: string;
-  logo: string;
-  contactEmail: string;
-  contactPhone: string;
-  contactAddress: string;
-  bankName: string;
-  bankAccountName: string;
-  bankAccountNumber: string;
-  bankBranch: string;
-  deliveryCharge: number;
-  freeDeliveryThreshold: number;
-}
+const subscribeToMount = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
-export default function CartDrawer() {
-  const { cartItems, isCartOpen, setIsCartOpen, updateQuantity, removeFromCart, cartTotal } = useCart();
+export default function CartDrawer({ settings }: { settings: StoreSettings }) {
+  const {
+    cartItems,
+    cartCount,
+    isCartOpen,
+    setIsCartOpen,
+    updateQuantity,
+    removeFromCart,
+    cartTotal,
+  } = useCart();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-  const [dbSettings, setDbSettings] = useState<DbSettingsType | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    const fetchSettings = async () => {
-      try {
-        const res = await fetch("/api/settings");
-        if (res.ok) {
-          const data = await res.json();
-          if (active) {
-            setDbSettings(data);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to fetch settings", err);
-      } finally {
-        if (active) {
-          setMounted(true);
-        }
-      }
-    };
-    fetchSettings();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const mounted = useSyncExternalStore(
+    subscribeToMount,
+    getClientSnapshot,
+    getServerSnapshot
+  );
 
   if (!mounted) return null;
 
@@ -59,13 +36,9 @@ export default function CartDrawer() {
     router.push(path);
   };
 
-  const deliveryCharge = dbSettings
-    ? cartTotal >= dbSettings.freeDeliveryThreshold
-      ? 0
-      : dbSettings.deliveryCharge
-    : 350;
-
-  const freeShippingThreshold = dbSettings?.freeDeliveryThreshold || 5000;
+  const freeShippingThreshold = settings.freeDeliveryThreshold || 5000;
+  const deliveryCharge =
+    cartTotal >= freeShippingThreshold ? 0 : settings.deliveryCharge;
   const amountToFreeShipping = freeShippingThreshold - cartTotal;
   const freeShippingProgress = Math.min((cartTotal / freeShippingThreshold) * 100, 100);
 
@@ -101,7 +74,7 @@ export default function CartDrawer() {
                 <div>
                   <h2 className="text-sm font-black text-gray-900">Your Cart</h2>
                   <p className="text-[11px] text-gray-400">
-                    {cartItems.length} {cartItems.length === 1 ? "item" : "items"}
+                    {cartCount} {cartCount === 1 ? "item" : "items"}
                   </p>
                 </div>
               </div>

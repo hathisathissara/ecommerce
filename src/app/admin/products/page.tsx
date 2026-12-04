@@ -3,7 +3,12 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image"; // Next.js Image Component used [1]
+import Image from "next/image";
+
+interface CatalogOption {
+  _id: string;
+  name: string;
+}
 
 interface ProductType {
   _id: string;
@@ -36,6 +41,14 @@ export default function AdminProducts() {
   // Pagination & Search
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [categories, setCategories] = useState<CatalogOption[]>([]);
+  const [brands, setBrands] = useState<CatalogOption[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [stockFilter, setStockFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
+  const [error, setError] = useState("");
+  const [filterError, setFilterError] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
@@ -52,19 +65,65 @@ export default function AdminProducts() {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const fetchData = async (page: number, search: string) => {
+  useEffect(() => {
+    const loadCatalogOptions = async () => {
+      try {
+        const [categoryResponse, brandResponse] = await Promise.all([
+          fetch("/api/admin/categories"),
+          fetch("/api/admin/brands"),
+        ]);
+        if (!categoryResponse.ok || !brandResponse.ok) {
+          throw new Error("Could not load catalog filter options.");
+        }
+        const [categoryData, brandData] = await Promise.all([
+          categoryResponse.json(),
+          brandResponse.json(),
+        ]);
+        setCategories(categoryData);
+        setBrands(brandData);
+      } catch (loadError) {
+        setFilterError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Could not load catalog filter options."
+        );
+      }
+    };
+    void loadCatalogOptions();
+  }, []);
+
+  const fetchData = async (
+    page: number,
+    search: string,
+    category: string,
+    brand: string,
+    stock: string,
+    sort: string
+  ) => {
     setFetchLoading(true);
     try {
-      const prodRes = await fetch(`/api/admin/products?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`);
-      
-      if (prodRes.ok) {
-        const data = await prodRes.json();
-        setProducts(data.products || []);
-        setTotalProducts(data.total || 0);
-        setTotalPages(data.totalPages || 1);
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+        search,
+        category,
+        brand,
+        stock,
+        sort,
+      });
+      const prodRes = await fetch(`/api/admin/products?${params}`);
+      const data = await prodRes.json();
+      if (!prodRes.ok) {
+        throw new Error(data.error || "Failed to fetch products.");
       }
-    } catch (err) {
-      console.error("Error loading data", err);
+      setProducts(data.products || []);
+      setTotalProducts(data.total || 0);
+      setTotalPages(data.totalPages || 1);
+      setError("");
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error ? loadError.message : "Failed to fetch products."
+      );
     } finally {
       setFetchLoading(false);
     }
@@ -72,21 +131,39 @@ export default function AdminProducts() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchData(currentPage, debouncedSearch);
+      void fetchData(
+        currentPage,
+        debouncedSearch,
+        categoryFilter,
+        brandFilter,
+        stockFilter,
+        sortOrder
+      );
     }, 0);
     return () => clearTimeout(timer);
-  }, [currentPage, debouncedSearch]);
+  }, [currentPage, debouncedSearch, categoryFilter, brandFilter, stockFilter, sortOrder]);
 
 
   const handleDeleteClick = async (id: string) => {
     if (!confirm("Are you sure you want to delete this product?")) return;
     try {
       const res = await fetch(`/api/admin/products?id=${id}`, { method: "DELETE" });
-      if (res.ok) {
-        fetchData(currentPage, debouncedSearch);
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to delete product.");
       }
-    } catch (err) {
-      console.error("Failed to delete product", err);
+      void fetchData(
+        currentPage,
+        debouncedSearch,
+        categoryFilter,
+        brandFilter,
+        stockFilter,
+        sortOrder
+      );
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error ? deleteError.message : "Failed to delete product."
+      );
     }
   };
 
@@ -96,8 +173,7 @@ export default function AdminProducts() {
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Manage Products 🛍️</h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">Configure catalogs, dynamic variants, prices, and stock inventory.</p>
+          <p className="text-xs sm:text-sm text-gray-500">Configure products, pricing, variants, and stock inventory.</p>
         </div>
         
         {/* Add New Product Button */}
@@ -117,13 +193,85 @@ export default function AdminProducts() {
         </div>
       ) : (
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-sm space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-100 pb-5">
+        <div className="flex flex-col justify-between gap-4 border-b border-gray-100 pb-5 xl:flex-row xl:items-center">
           <div>
             <h2 className="text-base sm:text-lg font-black text-gray-900">Products Inventory ({totalProducts})</h2>
             <p className="text-xs text-gray-400 mt-1">Review catalog items, prices, and stock statuses.</p>
           </div>
-          <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search Name, Category or SKU..." className="px-4 py-2.5 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-gray-900 w-full sm:w-64 bg-white text-gray-900" />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search name, category, brand, or SKU"
+            aria-label="Search products"
+            className="w-full rounded-xl border bg-white px-4 py-2.5 text-xs text-gray-900 outline-none focus:ring-1 focus:ring-gray-900 xl:w-72"
+          />
         </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <select
+            value={categoryFilter}
+            onChange={(event) => {
+              setCategoryFilter(event.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Filter products by category"
+            className="rounded-xl border bg-white px-3 py-2.5 text-xs text-gray-700"
+          >
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category._id} value={category._id}>{category.name}</option>
+            ))}
+          </select>
+          <select
+            value={brandFilter}
+            onChange={(event) => {
+              setBrandFilter(event.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Filter products by brand"
+            className="rounded-xl border bg-white px-3 py-2.5 text-xs text-gray-700"
+          >
+            <option value="">All brands</option>
+            {brands.map((brand) => (
+              <option key={brand._id} value={brand._id}>{brand.name}</option>
+            ))}
+          </select>
+          <select
+            value={stockFilter}
+            onChange={(event) => {
+              setStockFilter(event.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Filter products by stock status"
+            className="rounded-xl border bg-white px-3 py-2.5 text-xs text-gray-700"
+          >
+            <option value="all">All stock levels</option>
+            <option value="available">Available</option>
+            <option value="low">Low stock</option>
+            <option value="out">Out of stock</option>
+          </select>
+          <select
+            value={sortOrder}
+            onChange={(event) => {
+              setSortOrder(event.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Sort products"
+            className="rounded-xl border bg-white px-3 py-2.5 text-xs text-gray-700"
+          >
+            <option value="newest">Newest first</option>
+            <option value="name">Name A–Z</option>
+            <option value="price-asc">Price low to high</option>
+            <option value="price-desc">Price high to low</option>
+          </select>
+        </div>
+
+        {(error || filterError) && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs text-red-700" role="alert">
+            {error || filterError}
+          </div>
+        )}
 
         {products.length === 0 ? (
           <p className="text-gray-500 text-center py-10 text-xs italic">No matching products found.</p>

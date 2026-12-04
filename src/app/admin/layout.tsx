@@ -1,146 +1,290 @@
-// src/app/admin/layout.tsx
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import {
+  Archive,
+  ChevronDown,
+  ChevronRight,
+  FileImage,
+  Gift,
+  LayoutDashboard,
+  LogOut,
+  Mail,
+  Menu,
+  MessageSquare,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  ShoppingBag,
+  Star,
+  Store,
+  Tags,
+  TicketPercent,
+  X,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import styles from "./admin-shell.module.css";
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+type AdminNavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+};
+
+type AdminNavSection = {
+  label: string;
+  items: AdminNavItem[];
+};
+
+const NAV_SECTIONS: AdminNavSection[] = [
+  {
+    label: "Overview",
+    items: [{ label: "Dashboard", href: "/admin", icon: LayoutDashboard }],
+  },
+  {
+    label: "Catalog",
+    items: [
+      { label: "Products", href: "/admin/products", icon: Package },
+      { label: "Categories", href: "/admin/categories", icon: Archive },
+      { label: "Brands", href: "/admin/brands", icon: Tags },
+      { label: "Gift boxes", href: "/admin/boxes", icon: Gift },
+      { label: "Banners", href: "/admin/banners", icon: FileImage },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [{ label: "Orders", href: "/admin/orders", icon: ShoppingBag }],
+  },
+  {
+    label: "Marketing",
+    items: [{ label: "Coupons", href: "/admin/coupons", icon: TicketPercent }],
+  },
+  {
+    label: "Engagement",
+    items: [
+      { label: "Reviews", href: "/admin/reviews", icon: Star },
+      { label: "Messages", href: "/admin/contact", icon: MessageSquare },
+      { label: "Subscribers", href: "/admin/newsletter", icon: Mail },
+    ],
+  },
+  {
+    label: "System",
+    items: [{ label: "Site settings", href: "/admin/settings", icon: Settings }],
+  },
+];
+
+function isActivePath(pathname: string, href: string) {
+  return href === "/admin"
+    ? pathname === href
+    : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function getPageTitle(pathname: string, fallback: string) {
+  if (pathname.endsWith("/new")) return "New product";
+  if (pathname.includes("/edit")) return "Edit product";
+  if (/^\/admin\/orders\/[^/]+$/.test(pathname)) return "Order details";
+  return fallback;
+}
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
-  // Exclude sidebar and header for the Login Page
-  if (pathname === "/admin/login") {
-    return <>{children}</>;
-  }
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileOpen]);
+
+  const activeSection = useMemo(
+    () =>
+      NAV_SECTIONS.map((section) => ({
+        ...section,
+        activeItem: section.items.find((item) => isActivePath(pathname, item.href)),
+      })).find((section) => section.activeItem),
+    [pathname]
+  );
+  const activeLabel = activeSection?.activeItem?.label || "Dashboard";
+  const pageTitle = getPageTitle(pathname, activeLabel);
+
+  if (pathname === "/admin/login") return <>{children}</>;
+
+  const toggleSidebar = () => {
+    setCollapsed((value) => !value);
+  };
 
   const handleLogout = async () => {
+    setLogoutError("");
     try {
-      await fetch("/api/admin/logout", { method: "POST" });
-      window.location.href = "/";
-    } catch (err) {
-      console.error("Logout failed", err);
+      const response = await fetch("/api/admin/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Could not sign out. Please try again.");
+      window.location.assign("/");
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error ? error.message : "Could not sign out. Please try again."
+      );
     }
   };
 
-  const navLinks = [
-    { name: "Dashboard", href: "/admin", icon: "📊" },
-    { name: "Categories", href: "/admin/categories", icon: "📂" },
-    { name: "Brands", href: "/admin/brands", icon: "🏷️" },
-    { name: "Products", href: "/admin/products", icon: "🛍️" },
-    { name: "Gift Boxes", href: "/admin/boxes", icon: "🎁" },
-    { name: "Coupons", href: "/admin/coupons", icon: "🎟️" },
-    { name: "Banners", href: "/admin/banners", icon: "🖼️" },
-    { name: "Orders", href: "/admin/orders", icon: "📦" },
-    { name: "Reviews", href: "/admin/reviews", icon: "⭐" },
-    { name: "Messages", href: "/admin/contact", icon: "💬" },
-    { name: "Subscribers", href: "/admin/newsletter", icon: "✉️" },
-    { name: "Settings", href: "/admin/settings", icon: "⚙️" },
-  ];
-
-  return (
-    <div className="flex min-h-screen bg-gray-50 text-gray-900 antialiased font-sans">
-      
-      {/* Mobile Drawer Backdrop */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-gray-900/40 backdrop-blur-sm md:hidden transition-opacity duration-300"
-        />
-      )}
-
-      {/* Sidebar Navigation Panel (Responsive Drawer & Desktop Sidebar) */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 p-6 flex flex-col justify-between transform transition-transform duration-300 ease-in-out md:translate-x-0 md:static md:h-screen ${
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+  const sidebar = (
+    <div className={styles.sidebarInner}>
+      <Link
+        href="/admin"
+        className={styles.brand}
+        aria-label="Store admin home"
+        onClick={() => setMobileOpen(false)}
       >
-        <div className="space-y-6">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-5">
-            <Link
-              href="/admin"
-              className="text-lg font-black tracking-widest text-gray-900 uppercase"
-            >
-              Admin Panel
-            </Link>
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="md:hidden w-8 h-8 rounded-lg border border-gray-100 flex items-center justify-center text-gray-400 hover:text-gray-950 transition"
-              aria-label="Close menu"
-            >
-              ✕
-            </button>
-          </div>
-          
-          <nav className="space-y-1 max-h-[calc(100vh-200px)] overflow-y-auto pr-1">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href;
+        <span className={styles.brandMark}>A</span>
+        <span className={styles.brandCopy}>
+          <strong>STORE ADMIN</strong>
+          <small>MANAGEMENT</small>
+        </span>
+      </Link>
+
+      <nav className={styles.navigation} aria-label="Admin navigation">
+        {NAV_SECTIONS.map((section) => (
+          <section className={styles.navSection} key={section.label}>
+            <p className={styles.sectionLabel}>{section.label}</p>
+            {section.items.map((item) => {
+              const active = isActivePath(pathname, item.href);
+              const Icon = item.icon;
               return (
                 <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 ${
-                    isActive
-                      ? "bg-gray-900 text-white shadow-md shadow-gray-900/10"
-                      : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                  }`}
+                  key={item.href}
+                  href={item.href}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={active ? "page" : undefined}
+                  className={`${styles.navLink} ${active ? styles.navLinkActive : ""}`}
+                  onClick={() => setMobileOpen(false)}
                 >
-                  <span className="text-base">{link.icon}</span>
-                  <span className="uppercase tracking-wider">{link.name}</span>
+                  <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                  <span className={styles.navLabel}>{item.label}</span>
+                  {active && <ChevronRight className={styles.activeArrow} size={15} />}
                 </Link>
               );
             })}
-          </nav>
-        </div>
+          </section>
+        ))}
+      </nav>
 
-        {/* Logout Control */}
-        <button
-          onClick={handleLogout}
-          className="w-full mt-6 bg-red-50 hover:bg-red-100 text-red-600 border border-red-100 py-3 rounded-xl text-xs font-bold tracking-wider uppercase transition duration-200 flex items-center justify-center gap-2"
+      <div className={styles.sidebarFooter}>
+        <Link
+          href="/"
+          className={styles.storeLink}
+          title={collapsed ? "View storefront" : undefined}
+          onClick={() => setMobileOpen(false)}
         >
-          Logout <span>➔</span>
-        </button>
-      </aside>
+          <Store size={17} aria-hidden="true" />
+          <span className={styles.navLabel}>View storefront</span>
+        </Link>
+        <div className={styles.sidebarVersion}>
+          <span className={styles.onlineDot} />
+          <span className={styles.navLabel}>Store management</span>
+        </div>
+      </div>
+    </div>
+  );
 
-      {/* Main Container Wrapper */}
-      <div className="flex-1 flex flex-col min-w-0 md:h-screen overflow-hidden">
-        
-        {/* Header Bar */}
-        <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 flex-shrink-0">
-          <div className="flex items-center gap-4">
-            {/* Hamburger Button */}
+  return (
+    <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
+      <aside className={styles.desktopSidebar}>{sidebar}</aside>
+
+      {mobileOpen && (
+        <div className={styles.mobileLayer}>
+          <button
+            type="button"
+            className={styles.mobileBackdrop}
+            aria-label="Close admin navigation"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className={styles.mobileSidebar}>
             <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden w-10 h-10 rounded-xl border border-gray-200 bg-white flex flex-col items-center justify-center gap-1 hover:bg-gray-50 transition"
-              aria-label="Open menu"
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className={styles.mobileClose}
+              aria-label="Close menu"
             >
-              <span className="w-5 h-0.5 bg-gray-600 rounded-full" />
-              <span className="w-5 h-0.5 bg-gray-600 rounded-full" />
-              <span className="w-5 h-0.5 bg-gray-600 rounded-full" />
+              <X size={19} />
             </button>
-            <span className="font-bold text-gray-900 text-base hidden md:inline">Dashboard</span>
-            <span className="font-bold text-gray-900 text-base md:hidden">Admin Portal</span>
-          </div>
-          
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-sm font-bold text-gray-600 border border-gray-200">
-              A
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className={styles.workspace}>
+        <header className={styles.header}>
+          <div className={styles.headerTitle}>
+            <button
+              type="button"
+              className={styles.mobileMenuButton}
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open admin navigation"
+            >
+              <Menu size={19} />
+            </button>
+            <button
+              type="button"
+              className={styles.collapseButton}
+              onClick={toggleSidebar}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+            <div className={styles.headingText}>
+              <div className={styles.breadcrumbs}>
+                <span>Admin</span>
+                <ChevronRight size={13} aria-hidden="true" />
+                <span>{activeSection?.label || "Overview"}</span>
+                {pageTitle !== activeLabel && (
+                  <>
+                    <ChevronRight size={13} aria-hidden="true" />
+                    <span>{pageTitle}</span>
+                  </>
+                )}
+              </div>
+              <h1>{pageTitle}</h1>
             </div>
-            <span className="text-xs font-bold text-gray-500 hidden sm:inline">Hello, Administrator</span>
           </div>
+
+          <details className={styles.profileMenu}>
+            <summary>
+              <span className={styles.avatar}>A</span>
+              <span className={styles.profileName}>
+                <strong>Administrator</strong>
+                <small>Store manager</small>
+              </span>
+              <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            <div className={styles.profileDropdown}>
+              <Link href="/admin/settings" onClick={() => setMobileOpen(false)}>
+                <Settings size={15} aria-hidden="true" />
+                Site settings
+              </Link>
+              <button type="button" onClick={() => void handleLogout()}>
+                <LogOut size={15} aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          </details>
         </header>
 
-        {/* Dynamic Page Component Outlet */}
-        <main className="flex-grow overflow-y-auto bg-gray-50/50">
-          {children}
-        </main>
+        {logoutError && (
+          <p className={styles.logoutError} role="alert">
+            {logoutError}
+          </p>
+        )}
+        <main className={styles.content}>{children}</main>
       </div>
-
     </div>
   );
 }
