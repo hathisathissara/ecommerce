@@ -43,13 +43,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (reason === "Other" && !message) {
-      return NextResponse.json(
-        { error: "Please provide an explanation when selecting Other" },
-        { status: 400 }
-      );
-    }
-
     // The authenticated session is the only trusted source of customer identity.
     const session = await getCustomerSession();
 

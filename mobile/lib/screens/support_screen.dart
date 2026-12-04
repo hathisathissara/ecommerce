@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/liquid_glass.dart';
@@ -18,9 +19,9 @@ class SupportScreen extends StatefulWidget {
 class _SupportScreenState extends State<SupportScreen> {
   static const List<String> _reasons = [
     'Ordered by mistake',
+    'Ordered the wrong product',
     'Found a better price',
     'Delivery takes too long',
-    'Ordered the wrong product',
     'Changed my mind',
     'Other',
   ];
@@ -100,26 +101,44 @@ class _SupportScreenState extends State<SupportScreen> {
     );
   }
 
-  void _copyOrderNumber(String value) {
-    Clipboard.setData(ClipboardData(text: value));
-    _showSnack('Order number copied successfully');
+  Future<void> _copyOrderNumber(String value) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (mounted) _showSnack('Order number copied successfully');
+    } catch (_) {
+      if (mounted) {
+        _showSnack(
+          'Could not copy the order number. Please select it manually.',
+        );
+      }
+    }
   }
 
   Future<void> _pasteOrderNumber() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = (data?.text ?? '').trim();
-    if (text.isEmpty) {
-      setState(() =>
-          _verifyError = 'Your clipboard is empty. Copy an order number first.');
-      return;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = (data?.text ?? '').trim();
+      if (text.isEmpty) {
+        setState(
+          () => _verifyError =
+              'Your clipboard is empty. Copy an order number first.',
+        );
+        return;
+      }
+      setState(() {
+        _orderNumberController.text = text
+            .replaceFirst(RegExp(r'^#'), '')
+            .trim();
+        _verified = null;
+        _eligibility = null;
+        _verifyError = null;
+        _notice = null;
+      });
+    } catch (_) {
+      setState(
+        () => _verifyError = 'Could not access the clipboard. Please paste your order number manually.',
+      );
     }
-    setState(() {
-      _orderNumberController.text = text.replaceFirst(RegExp(r'^#'), '').trim();
-      _verified = null;
-      _eligibility = null;
-      _verifyError = null;
-      _notice = null;
-    });
   }
 
   void _resetVerification() {
@@ -144,8 +163,10 @@ class _SupportScreenState extends State<SupportScreen> {
       return;
     }
     if (!auth.isLoggedIn && phone.isEmpty) {
-      setState(() =>
-          _verifyError = 'Please enter the phone number used during checkout.');
+      setState(
+        () => _verifyError =
+            'Please enter the phone number used during checkout.',
+      );
       return;
     }
 
@@ -169,8 +190,8 @@ class _SupportScreenState extends State<SupportScreen> {
             : null;
         final order = data['order'];
         if (order is Map) {
-          _orderNumberController.text =
-              (order['orderNumber'] ?? target).toString();
+          _orderNumberController.text = (order['orderNumber'] ?? target)
+              .toString();
         }
       });
     } catch (e) {
@@ -209,8 +230,10 @@ class _SupportScreenState extends State<SupportScreen> {
         path: _contactEmail,
         query: 'subject=Order cancellation assistance',
       );
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (launched) return;
     }
     await _openDirectWhatsApp();
@@ -220,15 +243,12 @@ class _SupportScreenState extends State<SupportScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final order = _verified?['order'];
     if (order is! Map) {
-      setState(() =>
-          _verifyError = 'Please verify your order before requesting cancellation.');
+      setState(
+        () => _verifyError =
+            'Please verify your order before requesting cancellation.',
+      );
       return;
     }
-    if (_selectedReason == 'Other' && _messageController.text.trim().isEmpty) {
-      _showSnack('Please provide an explanation when selecting Other.');
-      return;
-    }
-
     setState(() {
       _submitting = true;
       _notice = null;
@@ -244,9 +264,10 @@ class _SupportScreenState extends State<SupportScreen> {
 
       if (!mounted) return;
       setState(() {
-        _notice = (res['notice'] ??
-                'Opening WhatsApp does not cancel the order. Please send the message and wait for the seller to review it.')
-            .toString();
+        _notice =
+            (res['notice'] ??
+                    'Opening WhatsApp does not cancel the order. Please send the message and wait for the seller to review it.')
+                .toString();
       });
       _showSnack(
         'WhatsApp request prepared. Order stays active until seller approves cancellation.',
@@ -277,7 +298,10 @@ class _SupportScreenState extends State<SupportScreen> {
         title: const Text(
           'SUPPORT & HELP',
           style: TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1,
+          ),
         ),
         centerTitle: true,
       ),
@@ -331,8 +355,9 @@ class _SupportScreenState extends State<SupportScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
-                  border:
-                      Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.06),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -342,7 +367,9 @@ class _SupportScreenState extends State<SupportScreen> {
                       child: Text(
                         'General Inquiry: $_contactEmail',
                         style: const TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w600),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -423,8 +450,11 @@ class _SupportScreenState extends State<SupportScreen> {
                   color: Colors.black,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child:
-                    const Icon(Icons.inventory_2_outlined, color: Colors.white, size: 18),
+                child: const Icon(
+                  Icons.inventory_2_outlined,
+                  color: Colors.white,
+                  size: 18,
+                ),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -442,16 +472,23 @@ class _SupportScreenState extends State<SupportScreen> {
           const SizedBox(height: 8),
           Text(
             'Enter your order number, paste it from your order details, or pick an order from your history. We verify it securely before showing any details.',
-            style: TextStyle(fontSize: 11.5, color: Colors.grey[600], height: 1.45),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Colors.grey[600],
+              height: 1.45,
+            ),
           ),
           const SizedBox(height: 16),
 
           // Order number input with paste + verify
-          Text('Enter Your Order Number',
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.grey[700])),
+          Text(
+            'Enter Your Order Number',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Colors.grey[700],
+            ),
+          ),
           const SizedBox(height: 6),
           TextField(
             controller: _orderNumberController,
@@ -466,8 +503,10 @@ class _SupportScreenState extends State<SupportScreen> {
               prefixIcon: const Icon(Icons.receipt_long_outlined, size: 18),
               suffixIcon: TextButton(
                 onPressed: _pasteOrderNumber,
-                child: const Text('Paste',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                child: const Text(
+                  'Paste',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                ),
               ),
               filled: true,
               fillColor: const Color(0xFFF7F7F8),
@@ -486,11 +525,14 @@ class _SupportScreenState extends State<SupportScreen> {
           // Guest phone number
           if (isGuest) ...[
             const SizedBox(height: 14),
-            Text('Checkout Phone Number',
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.grey[700])),
+            Text(
+              'Checkout Phone Number',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Colors.grey[700],
+              ),
+            ),
             const SizedBox(height: 6),
             TextField(
               controller: _phoneController,
@@ -536,7 +578,10 @@ class _SupportScreenState extends State<SupportScreen> {
                         child: Text(
                           'Signed in as ${auth.user?['name'] ?? 'Customer'}. Ownership is verified automatically.',
                           style: TextStyle(
-                              fontSize: 11, color: Colors.grey[600], height: 1.4),
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                            height: 1.4,
+                          ),
                         ),
                       ),
                     ],
@@ -545,21 +590,28 @@ class _SupportScreenState extends State<SupportScreen> {
                   GestureDetector(
                     onTap: () => setState(() => _showOrders = !_showOrders),
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                            color: Colors.black.withValues(alpha: 0.1)),
+                          color: Colors.black.withValues(alpha: 0.1),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            _showOrders ? 'Hide my orders' : 'Select from My Orders',
+                            _showOrders
+                                ? 'Hide my orders'
+                                : 'Select from My Orders',
                             style: const TextStyle(
-                                fontSize: 11.5, fontWeight: FontWeight.w800),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
@@ -579,8 +631,10 @@ class _SupportScreenState extends State<SupportScreen> {
                         padding: const EdgeInsets.all(8),
                         child: Text(
                           'You do not have any orders on this account yet.',
-                          style:
-                              TextStyle(fontSize: 11, color: Colors.grey[500]),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[500],
+                          ),
                         ),
                       )
                     else
@@ -601,31 +655,43 @@ class _SupportScreenState extends State<SupportScreen> {
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                    color: Colors.black.withValues(alpha: 0.06)),
+                                  color: Colors.black.withValues(alpha: 0.06),
+                                ),
                               ),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text('#${_shortId(id)}',
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w900,
-                                          fontFamily: 'monospace')),
-                                  Text(status,
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.grey[600])),
-                                  Text('LKR ${total.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w900)),
+                                  Text(
+                                    '#${_shortId(id)}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                  Text(
+                                    status,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                  Text(
+                                    'LKR ${total.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -657,7 +723,9 @@ class _SupportScreenState extends State<SupportScreen> {
                     child: Text(
                       _verifyError!,
                       style: const TextStyle(
-                          fontSize: 11.5, fontWeight: FontWeight.w600),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -681,7 +749,9 @@ class _SupportScreenState extends State<SupportScreen> {
                       height: 18,
                       width: 18,
                       child: CircularProgressIndicator(
-                          color: Colors.white, strokeWidth: 2),
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Text(
                       'VERIFY ORDER',
@@ -713,8 +783,9 @@ class _SupportScreenState extends State<SupportScreen> {
     final createdAtRaw = (order['createdAt'] ?? '').toString();
     final items = (order['items'] is List) ? order['items'] as List : [];
     final eligibilityMessage = (_eligibility?['message'] ?? '').toString();
-    final cancellation =
-        (order['cancellation'] is Map) ? order['cancellation'] : {};
+    final cancellation = (order['cancellation'] is Map)
+        ? order['cancellation']
+        : {};
 
     return Container(
       decoration: BoxDecoration(
@@ -734,21 +805,25 @@ class _SupportScreenState extends State<SupportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('VERIFIED ORDER NUMBER',
-                          style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
-                              color: Colors.grey[500])),
+                      Text(
+                        'VERIFIED ORDER NUMBER',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: Colors.grey[500],
+                        ),
+                      ),
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Text(
+                          SelectableText(
                             orderNumber,
                             style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                fontFamily: 'monospace'),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                           const SizedBox(width: 6),
                           InkWell(
@@ -760,8 +835,8 @@ class _SupportScreenState extends State<SupportScreen> {
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                    color:
-                                        Colors.black.withValues(alpha: 0.08)),
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                ),
                               ),
                               child: const Icon(Icons.copy_rounded, size: 14),
                             ),
@@ -771,8 +846,7 @@ class _SupportScreenState extends State<SupportScreen> {
                       const SizedBox(height: 3),
                       Text(
                         'Placed ${_formatDate(createdAtRaw)}',
-                        style: TextStyle(
-                            fontSize: 11, color: Colors.grey[500]),
+                        style: TextStyle(fontSize: 11, color: Colors.grey[500]),
                       ),
                     ],
                   ),
@@ -782,7 +856,9 @@ class _SupportScreenState extends State<SupportScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 4),
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black,
                         borderRadius: BorderRadius.circular(20),
@@ -790,18 +866,20 @@ class _SupportScreenState extends State<SupportScreen> {
                       child: Text(
                         status.toUpperCase(),
                         style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w900),
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 5),
                     Text(
                       '${paymentMethod == 'BankTransfer' ? 'Bank Transfer' : 'COD'} • $paymentStatus',
                       style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.grey[600]),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.grey[600],
+                      ),
                     ),
                   ],
                 ),
@@ -814,12 +892,15 @@ class _SupportScreenState extends State<SupportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PRODUCTS',
-                    style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: Colors.grey[500])),
+                Text(
+                  'PRODUCTS',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: Colors.grey[500],
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ...items.map((raw) {
                   final item = (raw is Map) ? raw : {};
@@ -827,8 +908,9 @@ class _SupportScreenState extends State<SupportScreen> {
                   final qty = (item['quantity'] as num? ?? 1).toInt();
                   final num orig = (item['price'] as num? ?? 0);
                   final num? disc = item['discountPrice'] as num?;
-                  final num unit =
-                      (disc != null && disc > 0 && disc < orig) ? disc : orig;
+                  final num unit = (disc != null && disc > 0 && disc < orig)
+                      ? disc
+                      : orig;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(
@@ -837,13 +919,17 @@ class _SupportScreenState extends State<SupportScreen> {
                           child: Text(
                             '$name × $qty',
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         Text(
                           'LKR ${(unit * qty).toStringAsFixed(0)}',
                           style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w800),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ],
                     ),
@@ -853,12 +939,20 @@ class _SupportScreenState extends State<SupportScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Order total',
-                        style: TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w900)),
-                    Text('LKR ${total.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                            fontSize: 13.5, fontWeight: FontWeight.w900)),
+                    const Text(
+                      'Order total',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      'LKR ${total.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -878,12 +972,16 @@ class _SupportScreenState extends State<SupportScreen> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: Colors.black.withValues(alpha: 0.06)),
+                        color: Colors.black.withValues(alpha: 0.06),
+                      ),
                     ),
                     child: Text(
                       eligibilityMessage,
                       style: TextStyle(
-                          fontSize: 11, color: Colors.grey[700], height: 1.4),
+                        fontSize: 11,
+                        color: Colors.grey[700],
+                        height: 1.4,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -899,10 +997,15 @@ class _SupportScreenState extends State<SupportScreen> {
                       ),
                     ),
                     items: _reasons
-                        .map((r) => DropdownMenuItem(
+                        .map(
+                          (r) => DropdownMenuItem(
                             value: r,
-                            child: Text(r,
-                                style: const TextStyle(fontSize: 13))))
+                            child: Text(
+                              r,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (val) {
                       if (val != null) setState(() => _selectedReason = val);
@@ -913,9 +1016,7 @@ class _SupportScreenState extends State<SupportScreen> {
                     controller: _messageController,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      labelText: _selectedReason == 'Other'
-                          ? 'Explanation *'
-                          : 'Additional Message (Optional)',
+                      labelText: 'Additional Message (Optional)',
                       hintText: 'Any extra details for the seller...',
                       filled: true,
                       fillColor: Colors.white,
@@ -933,12 +1034,16 @@ class _SupportScreenState extends State<SupportScreen> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: Colors.black.withValues(alpha: 0.06)),
+                        color: Colors.black.withValues(alpha: 0.06),
+                      ),
                     ),
                     child: Text(
                       'Important: This opens WhatsApp with a pre-filled message. Your order is NOT cancelled until you send the message and the seller reviews and processes the cancellation. Stock, payment status and refunds stay unchanged until then.',
                       style: TextStyle(
-                          fontSize: 10.5, color: Colors.grey[600], height: 1.45),
+                        fontSize: 10.5,
+                        color: Colors.grey[600],
+                        height: 1.45,
+                      ),
                     ),
                   ),
                   if (_notice != null) ...[
@@ -953,9 +1058,10 @@ class _SupportScreenState extends State<SupportScreen> {
                       child: Text(
                         _notice!,
                         style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600),
+                          fontSize: 11,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -975,7 +1081,9 @@ class _SupportScreenState extends State<SupportScreen> {
                               height: 18,
                               width: 18,
                               child: CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2),
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
                             )
                           : const Text(
                               'REQUEST CANCELLATION VIA WHATSAPP',
@@ -998,26 +1106,34 @@ class _SupportScreenState extends State<SupportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Cancellation unavailable',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.grey[900])),
+                  Text(
+                    'Cancellation unavailable',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.grey[900],
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     eligibilityMessage,
                     style: TextStyle(
-                        fontSize: 11, color: Colors.grey[700], height: 1.4),
+                      fontSize: 11,
+                      color: Colors.grey[700],
+                      height: 1.4,
+                    ),
                   ),
-                  if ((cancellation['status'] ?? 'none').toString() != 'none') ...[
+                  if ((cancellation['status'] ?? 'none').toString() !=
+                      'none') ...[
                     const SizedBox(height: 4),
                     Text(
                       'Current cancellation state: ${(cancellation['status'] ?? '').toString().toUpperCase()}'
                       '${(cancellation['reason'] ?? '').toString().isNotEmpty ? ' • ${cancellation['reason']}' : ''}',
                       style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.grey[600]),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.grey[600],
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -1055,8 +1171,18 @@ class _SupportScreenState extends State<SupportScreen> {
     final dt = DateTime.tryParse(raw)?.toLocal();
     if (dt == null) return '';
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }

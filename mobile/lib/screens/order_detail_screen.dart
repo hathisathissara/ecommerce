@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/liquid_glass.dart';
@@ -51,25 +52,43 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool get _isEligibleForCancel {
     final status = (_order['status'] ?? '').toString();
     final cancelStatus =
-        (_order['cancellation'] is Map ? _order['cancellation']['status'] : 'none')
+        (_order['cancellation'] is Map
+                ? _order['cancellation']['status']
+                : 'none')
             .toString();
     final eligibleStatus =
         status == 'Pending' || status == 'Confirmed' || status == 'Processing';
-    final alreadyCancelledOrRequested = cancelStatus == 'requested' ||
+    final alreadyCancelledOrRequested =
+        cancelStatus == 'requested' ||
         cancelStatus == 'approved' ||
         cancelStatus == 'cancelled';
     return eligibleStatus && !alreadyCancelledOrRequested;
   }
 
   void _copyOrderNumber(String value) {
-    Clipboard.setData(ClipboardData(text: value));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Order number copied successfully'),
-        backgroundColor: Colors.black,
-        duration: Duration(seconds: 2),
-      ),
-    );
+    Clipboard.setData(ClipboardData(text: value))
+        .then((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Order number copied successfully'),
+              backgroundColor: Colors.black,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        })
+        .catchError((Object error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not copy the order number. Please select it manually.',
+              ),
+              backgroundColor: Colors.black,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        });
   }
 
   void _openCancelBottomSheet() {
@@ -88,7 +107,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final isPaidBank = _order['paymentMethod'] == 'BankTransfer' &&
+            final isPaidBank =
+                _order['paymentMethod'] == 'BankTransfer' &&
                 _order['paymentStatus'] == 'Completed';
 
             return Padding(
@@ -105,8 +125,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   children: [
                     const Text(
                       'Cancel Order',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     if (isPaidBank)
@@ -124,8 +146,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       ),
                     const Text(
                       'Select Reason *',
-                      style:
-                          TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     RadioGroup<String>(
@@ -137,14 +161,18 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       },
                       child: Column(
                         children: _reasons
-                            .map((r) => RadioListTile<String>(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: Colors.black,
-                                  title: Text(r,
-                                      style: const TextStyle(fontSize: 13)),
-                                  value: r,
-                                ))
+                            .map(
+                              (r) => RadioListTile<String>(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                activeColor: Colors.black,
+                                title: Text(
+                                  r,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                                value: r,
+                              ),
+                            )
                             .toList(),
                       ),
                     ),
@@ -166,9 +194,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                     if (errorText != null) ...[
                       const SizedBox(height: 8),
-                      Text(errorText!,
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text(
+                        errorText!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                     const SizedBox(height: 16),
                     Row(
@@ -180,12 +212,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               side: const BorderSide(color: Colors.black),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             onPressed: () => Navigator.pop(sheetCtx),
-                            child: const Text('KEEP ORDER',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 12)),
+                            child: const Text(
+                              'KEEP ORDER',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -196,7 +233,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             onPressed: submitting
                                 ? null
@@ -205,14 +243,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         commentsController.text
                                             .trim()
                                             .isEmpty) {
-                                      setSheetState(() => errorText =
-                                          'Please explain your cancellation reason.');
+                                      setSheetState(
+                                        () => errorText = 'Please explain your cancellation reason.',
+                                      );
                                       return;
                                     }
 
                                     final auth = Provider.of<AuthProvider>(
-                                        context,
-                                        listen: false);
+                                      context,
+                                      listen: false,
+                                    );
 
                                     final confirmed = await showDialog<bool>(
                                       context: ctx,
@@ -221,22 +261,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         title: const Text(
                                           'Are you sure you want to cancel this order?',
                                           style: TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 16),
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 16,
+                                          ),
                                         ),
                                         content: Text(
                                           'Reason: $selectedReason',
                                           style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey[700]),
+                                            fontSize: 13,
+                                            color: Colors.grey[700],
+                                          ),
                                         ),
                                         actions: [
                                           TextButton(
                                             onPressed: () =>
                                                 Navigator.pop(dlgCtx, false),
-                                            child: const Text('Keep Order',
-                                                style: TextStyle(
-                                                    color: Colors.black)),
+                                            child: const Text(
+                                              'Keep Order',
+                                              style: TextStyle(
+                                                color: Colors.black,
+                                              ),
+                                            ),
                                           ),
                                           ElevatedButton(
                                             style: ElevatedButton.styleFrom(
@@ -245,8 +290,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                             ),
                                             onPressed: () =>
                                                 Navigator.pop(dlgCtx, true),
-                                            child:
-                                                const Text('Yes, Cancel Order'),
+                                            child: const Text(
+                                              'Yes, Cancel Order',
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -276,25 +322,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                       if (mounted && res['order'] is Map) {
                                         setState(() {
                                           _order = Map<String, dynamic>.from(
-                                              res['order']);
+                                            res['order'],
+                                          );
                                         });
                                         ScaffoldMessenger.of(context)
                                             .showSnackBar(
-                                          SnackBar(
-                                            content: Text((res['message'] ??
-                                                    'Order updated')
-                                                .toString()),
-                                            backgroundColor: Colors.black,
-                                          ),
-                                        );
+                                              SnackBar(
+                                                content: Text(
+                                                  (res['message'] ??
+                                                          'Order updated')
+                                                      .toString(),
+                                                ),
+                                                backgroundColor: Colors.black,
+                                              ),
+                                            );
                                       }
                                     } catch (e) {
                                       if (ctx.mounted) {
                                         setSheetState(() {
                                           submitting = false;
-                                          errorText = e
-                                              .toString()
-                                              .replaceAll('Exception: ', '');
+                                          errorText = e.toString().replaceAll(
+                                            'Exception: ',
+                                            '',
+                                          );
                                         });
                                       }
                                     }
@@ -302,7 +352,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             child: Text(
                               submitting ? '...' : 'CONTINUE',
                               style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 12),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
@@ -326,14 +378,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         : orderId;
     final String status = (_order['status'] ?? 'Pending').toString();
     final String paymentMethod = (_order['paymentMethod'] ?? 'COD').toString();
-    final String paymentStatus =
-        (_order['paymentStatus'] ?? 'Pending').toString();
-    final Map customer =
-        (_order['customer'] is Map) ? _order['customer'] : {};
+    final String paymentStatus = (_order['paymentStatus'] ?? 'Pending')
+        .toString();
+    final Map customer = (_order['customer'] is Map) ? _order['customer'] : {};
     final List items = (_order['items'] is List) ? _order['items'] : [];
     final num total = (_order['totalAmount'] as num?) ?? 0;
-    final Map cancellation =
-        (_order['cancellation'] is Map) ? _order['cancellation'] : {};
+    final Map cancellation = (_order['cancellation'] is Map)
+        ? _order['cancellation']
+        : {};
     final String cancelStatus = (cancellation['status'] ?? 'none').toString();
     final String createdAtRaw = (_order['createdAt'] ?? '').toString();
     final String formattedDate = _formatDate(createdAtRaw);
@@ -363,7 +415,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         title: Text(
           'ORDER #$shortId',
           style: const TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1),
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1,
+          ),
         ),
         centerTitle: true,
       ),
@@ -379,8 +434,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border:
-                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,14 +442,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('ORDER STATUS',
-                          style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.grey[500])),
+                      Text(
+                        'ORDER STATUS',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.grey[500],
+                        ),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black,
                           borderRadius: BorderRadius.circular(20),
@@ -403,9 +462,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         child: Text(
                           status.toUpperCase(),
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900),
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                     ],
@@ -413,13 +473,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Text('ORDER NUMBER',
-                          style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.grey[500])),
-                      const SizedBox(width: 8),
                       Text(
+                        'ORDER NUMBER',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.grey[500],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SelectableText(
                         '#$shortId',
                         style: const TextStyle(
                           fontSize: 13,
@@ -438,7 +501,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             color: const Color(0xFFF3F3F5),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                                color: Colors.black.withValues(alpha: 0.06)),
+                              color: Colors.black.withValues(alpha: 0.06),
+                            ),
                           ),
                           child: const Icon(Icons.copy_rounded, size: 14),
                         ),
@@ -460,7 +524,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Text(
                     'Payment: ${paymentMethod == 'COD' ? 'Cash on Delivery' : 'Bank Transfer'} ($paymentStatus)',
                     style: const TextStyle(
-                        fontSize: 12.5, fontWeight: FontWeight.w700),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   _buildProgressTimeline(status),
@@ -476,7 +542,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       child: Text(
                         'Cancellation Status: ${cancelStatus.toUpperCase()}${cancellation['reason'] != null && cancellation['reason'].toString().isNotEmpty ? ' • ${cancellation['reason']}' : ''}',
                         style: const TextStyle(
-                            fontSize: 11.5, fontWeight: FontWeight.bold),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -493,36 +561,43 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border:
-                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('DELIVERY INFORMATION',
-                      style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.grey[500])),
+                  Text(
+                    'DELIVERY INFORMATION',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.grey[500],
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     '${customer['name'] ?? ''} • ${customer['phone'] ?? ''}',
                     style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 13.5),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${customer['address'] ?? ''}${(customer['city'] ?? '').toString().isNotEmpty ? ', ${customer['city']}' : ''}${(customer['postalCode'] ?? '').toString().isNotEmpty ? ' ${customer['postalCode']}' : ''}',
                     style: TextStyle(fontSize: 12.5, color: Colors.grey[700]),
                   ),
-                  if ((_order['deliveryNotes'] ?? '').toString().isNotEmpty) ...[
+                  if ((_order['deliveryNotes'] ?? '')
+                      .toString()
+                      .isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
                       'Note: ${_order['deliveryNotes']}',
                       style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                          fontStyle: FontStyle.italic),
+                        fontSize: 12,
+                        color: Colors.grey[600],
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                   ],
                 ],
@@ -538,24 +613,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border:
-                    Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('ORDERED ITEMS',
-                      style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.grey[500])),
+                  Text(
+                    'ORDERED ITEMS',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.grey[500],
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   ...items.map((item) {
                     final img = (item['image'] ?? '').toString();
                     final num orig = (item['price'] as num?) ?? 0;
                     final num? disc = item['discountPrice'] as num?;
-                    final num unit =
-                        (disc != null && disc > 0 && disc < orig) ? disc : orig;
+                    final num unit = (disc != null && disc > 0 && disc < orig)
+                        ? disc
+                        : orig;
                     final int qty = (item['quantity'] as num?)?.toInt() ?? 1;
                     final String size = (item['size'] ?? '').toString();
                     final String color = (item['color'] ?? '').toString();
@@ -579,41 +657,56 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 : Container(
                                     width: 48,
                                     height: 48,
-                                    color: const Color(0xFFF3F3F5)),
+                                    color: const Color(0xFFF3F3F5),
+                                  ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text((item['name'] ?? '').toString(),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13)),
+                                Text(
+                                  (item['name'] ?? '').toString(),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
                                 if (variant.isNotEmpty)
                                   Text(
                                     variant,
                                     style: TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey[600],
-                                        fontWeight: FontWeight.w500),
+                                      fontSize: 11,
+                                      color: Colors.grey[600],
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                Text('Qty: $qty × LKR ${unit.toStringAsFixed(0)}',
-                                    style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: Colors.grey[500])),
+                                Text(
+                                  'Qty: $qty × LKR ${unit.toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.grey[500],
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                          Text('LKR ${(unit * qty).toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w900, fontSize: 13)),
+                          Text(
+                            'LKR ${(unit * qty).toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13,
+                            ),
+                          ),
                         ],
                       ),
                     );
                   }),
                   const Divider(height: 22),
-                  _priceRow('Subtotal', 'LKR ${regularSubtotal.toStringAsFixed(0)}'),
+                  _priceRow(
+                    'Subtotal',
+                    'LKR ${regularSubtotal.toStringAsFixed(0)}',
+                  ),
                   if (offerDiscount > 0)
                     _priceRow(
                       'Product Discount',
@@ -636,12 +729,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Grand Total',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w900, fontSize: 15)),
-                      Text('LKR ${total.toStringAsFixed(0)}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w900, fontSize: 16)),
+                      const Text(
+                        'Grand Total',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Text(
+                        'LKR ${total.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -716,13 +817,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     side: const BorderSide(color: Colors.black),
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   onPressed: () {
-                    Navigator.push(
-                      context,
-                      glassRoute(const SupportScreen()),
-                    );
+                    Navigator.push(context, glassRoute(const SupportScreen()));
                   },
                   child: const Text(
                     'NEED HELP? CONTACT SUPPORT →',
@@ -740,8 +839,18 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final dt = DateTime.tryParse(raw)?.toLocal();
     if (dt == null) return '';
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }
@@ -800,7 +909,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       );
     }
 
-    const steps = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+    const steps = [
+      'Pending',
+      'Confirmed',
+      'Processing',
+      'Shipped',
+      'Delivered',
+    ];
     const labels = ['Pending', 'Confirmed', 'Packing', 'Shipped', 'Delivered'];
     final currentIndex = steps.indexOf(status);
 

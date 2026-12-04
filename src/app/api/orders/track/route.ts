@@ -12,6 +12,9 @@ import {
   phonesMatch,
 } from "@/lib/orderCancellation";
 
+const ORDER_NOT_FOUND_MESSAGE =
+  "Order not found. Please check your order number and try again.";
+
 async function resolveOptionalUser(): Promise<{ id: string; email: string } | null> {
   const cookieStore = await cookies();
   let token = cookieStore.get("customer_token")?.value;
@@ -49,8 +52,7 @@ export async function POST(req: Request) {
     const rawOrderId = String(body.orderId || "").trim().replace(/^#/, "");
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const authUser = await resolveOptionalUser();
-    const requirePhoneVerification =
-      !authUser && (Boolean(body.requirePhoneVerification) || phone.length > 0);
+    const requirePhoneVerification = !authUser;
 
     if (!rawOrderId) {
       return NextResponse.json(
@@ -106,47 +108,30 @@ export async function POST(req: Request) {
       }
     } else {
       return NextResponse.json(
-        {
-          error: requirePhoneVerification
-            ? "No matching order found. Please verify your Order Number and Phone Number."
-            : "Invalid Order ID format",
-        },
+        { error: ORDER_NOT_FOUND_MESSAGE },
         { status: 404 }
       );
     }
 
     if (!order) {
       return NextResponse.json(
-        {
-          error: requirePhoneVerification
-            ? "No matching order found. Please verify your Order Number and Phone Number."
-            : "Order not found",
-        },
+        { error: ORDER_NOT_FOUND_MESSAGE },
         { status: 404 }
       );
     }
 
-    if (authUser && Boolean(body.requirePhoneVerification)) {
+    if (authUser) {
       const dbUser = await User.findById(authUser.id).select("email");
       const email = (dbUser?.email || authUser.email || "").toLowerCase().trim();
       const isOwner =
         order.user?.toString() === authUser.id ||
         (email.length > 0 && order.customer?.email?.toLowerCase().trim() === email);
       if (!isOwner) {
-        return NextResponse.json(
-          { error: "No matching order found for your account." },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: ORDER_NOT_FOUND_MESSAGE }, { status: 404 });
       }
     } else if (requirePhoneVerification) {
       if (!phonesMatch(order.customer?.phone || "", phone)) {
-        return NextResponse.json(
-          {
-            error:
-              "No matching order found. Please verify your Order Number and Phone Number.",
-          },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: ORDER_NOT_FOUND_MESSAGE }, { status: 404 });
       }
     }
 

@@ -89,7 +89,11 @@ class _SignupScreenState extends State<SignupScreen> {
                   side: BorderSide(color: Colors.grey.shade300),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                icon: const Icon(Icons.g_mobiledata, size: 28, color: Colors.red),
+                icon: Image.asset(
+                  'assets/images/google_logo.png',
+                  width: 20,
+                  height: 20,
+                ),
                 label: const Text('Sign up with Google', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 13)),
                 onPressed: auth.isLoading ? null : _handleGoogleSignup,
               ),

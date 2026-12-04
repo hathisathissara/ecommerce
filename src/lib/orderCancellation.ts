@@ -5,9 +5,9 @@ import Product from "@/models/Product";
 
 export const CANCELLATION_REASONS = [
   "Ordered by mistake",
+  "Ordered the wrong product",
   "Found a better price",
   "Delivery takes too long",
-  "Ordered the wrong product",
   "Changed my mind",
   "Other",
 ] as const;

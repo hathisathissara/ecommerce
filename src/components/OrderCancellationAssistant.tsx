@@ -20,9 +20,9 @@ import { cn } from "@/lib/utils";
 
 const CANCELLATION_REASONS = [
   "Ordered by mistake",
+  "Ordered the wrong product",
   "Found a better price",
   "Delivery takes too long",
-  "Ordered the wrong product",
   "Changed my mind",
   "Other",
 ];
@@ -227,11 +227,6 @@ export default function OrderCancellationAssistant({
 
     if (!verified) {
       setSubmitError("Please verify your order before requesting cancellation.");
-      return;
-    }
-
-    if (reason === "Other" && !message.trim()) {
-      setSubmitError("Please provide an explanation when selecting Other.");
       return;
     }
 
@@ -578,7 +573,7 @@ export default function OrderCancellationAssistant({
                     htmlFor="cancellation-message"
                     className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.16em] text-gray-500"
                   >
-                    Additional message {reason === "Other" ? "" : "(optional)"}
+                    Additional message (optional)
                   </label>
                   <textarea
                     id="cancellation-message"

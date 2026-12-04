@@ -112,7 +112,7 @@ export async function POST(req: Request) {
         (userEmail.length > 0 && order.customer?.email?.toLowerCase().trim() === userEmail);
     }
 
-    if (!authorized && phone) {
+    if (!authUser && !authorized && phone) {
       authorized = phonesMatch(order.customer?.phone || "", phone);
     }
 
