@@ -116,35 +116,25 @@ class ApiService {
     }
   }
 
-  // Fetch all products with populated category and brand
-  static Future<List<dynamic>> fetchAllProducts() async {
-    var response = await _get(Uri.parse('$baseUrl/admin/products?limit=1000'));
+  // Fetch the public storefront catalog with populated product categories.
+  static Future<Map<String, dynamic>> fetchShopCatalog() async {
+    final response = await _get(Uri.parse('$baseUrl/mobile/catalog'));
     if (response.statusCode != 200) {
-      response = await _get(Uri.parse('$baseUrl/products'));
+      throw const ApiException('Failed to load store products.');
     }
 
-    if (response.statusCode == 200) {
-      final decoded = _decode(response);
-      if (decoded is List) return decoded;
-      if (decoded is Map && decoded['products'] is List) {
-        return decoded['products'] as List<dynamic>;
-      }
-      return [];
-    } else {
-      throw ApiException('Failed to load products');
+    final decoded = _decode(response);
+    if (decoded is Map<String, dynamic> &&
+        decoded['products'] is List &&
+        decoded['categories'] is List) {
+      return decoded;
     }
+    throw const ApiException('The store returned an unexpected catalog response.');
   }
 
-  // Fetch all categories
-  static Future<List<dynamic>> fetchCategories() async {
-    final response = await _get(Uri.parse('$baseUrl/admin/categories'));
-    if (response.statusCode == 200) {
-      final decoded = _decode(response);
-      if (decoded is List) return decoded;
-      return [];
-    } else {
-      throw ApiException('Failed to load categories');
-    }
+  static Future<List<dynamic>> fetchAllProducts() async {
+    final catalog = await fetchShopCatalog();
+    return catalog['products'] as List<dynamic>;
   }
 
   // Fetch store settings
