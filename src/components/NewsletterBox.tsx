@@ -79,7 +79,7 @@ export default function NewsletterBox({ variant = "section" }: NewsletterBoxProp
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="Enter your email address"
                 autoComplete="email"
-                className="h-12 min-w-0 flex-1 rounded-none border border-[#292929] bg-[#141414] px-4 text-[12px] text-white outline-none transition duration-200 placeholder:text-[#6F6F6F] hover:border-[#3A3A3A] focus:border-[#6A6A6A] focus:ring-1 focus:ring-white/10"
+                className="h-12 min-h-12 min-w-0 flex-none rounded-none border border-[#292929] bg-[#141414] px-4 text-[12px] text-white outline-none transition duration-200 placeholder:text-[#A1A1A1] hover:border-[#3A3A3A] focus:border-[#6A6A6A] focus:ring-1 focus:ring-white/10 sm:flex-1"
                 required
                 disabled={loading}
                 suppressHydrationWarning

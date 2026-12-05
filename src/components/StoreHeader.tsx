@@ -38,6 +38,9 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSectionOpen, setMobileSectionOpen] = useState<
+    "categories" | "brands" | null
+  >(null);
   const [openCatalog, setOpenCatalog] = useState<"categories" | "brands" | null>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
 
@@ -94,7 +97,10 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
     }`;
   };
 
-  const closeMobileMenu = () => setMobileOpen(false);
+  const closeMobileMenu = () => {
+    setMobileOpen(false);
+    setMobileSectionOpen(null);
+  };
 
   return (
     <>
@@ -329,13 +335,13 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.12 }}
           >
             <button
               type="button"
               aria-label="Close navigation menu"
               onClick={closeMobileMenu}
-              className="absolute inset-0 h-full w-full bg-neutral-950/35 backdrop-blur-[2px]"
+              className="absolute inset-0 h-full w-full bg-neutral-950/40"
             />
             <motion.aside
               role="dialog"
@@ -344,8 +350,8 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ type: "tween", duration: 0.24, ease: "easeOut" }}
-              className="absolute inset-y-0 right-0 flex w-[min(90vw,390px)] flex-col border-l border-neutral-200 bg-white shadow-2xl"
+              transition={{ type: "tween", duration: 0.16, ease: "easeOut" }}
+              className="absolute inset-y-0 right-0 flex w-[min(90vw,390px)] flex-col border-l border-neutral-200 bg-white shadow-2xl will-change-transform"
             >
               <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-neutral-100 px-5">
                 <span className="text-xs font-black uppercase tracking-[0.15em] text-neutral-950">
@@ -382,55 +388,89 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
 
                 {categories.length > 0 && (
                   <section className="mt-7 border-t border-neutral-100 pt-5">
-                    <h2 className="px-3 text-[9px] font-bold uppercase tracking-[0.17em] text-neutral-400">
+                    <button
+                      type="button"
+                      aria-expanded={mobileSectionOpen === "categories"}
+                      onClick={() =>
+                        setMobileSectionOpen((current) =>
+                          current === "categories" ? null : "categories",
+                        )
+                      }
+                      className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-[10px] font-bold uppercase tracking-[0.17em] text-neutral-500 transition hover:bg-neutral-50 hover:text-neutral-950"
+                    >
                       Categories
-                    </h2>
-                    <div className="mt-2 grid grid-cols-2 gap-1">
-                      {categories.map((category) => (
-                        <Link
-                          key={category._id}
-                          href={`/products?category=${encodeURIComponent(category.slug)}`}
-                          onClick={closeMobileMenu}
-                          className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
-                        >
-                          {category.image ? (
-                            <Image
-                              src={category.image}
-                              alt=""
-                              width={26}
-                              height={26}
-                              unoptimized
-                              className="h-[26px] w-[26px] rounded-md object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-[26px] w-[26px] place-items-center rounded-md bg-neutral-100 text-[9px] font-bold">
-                              {category.name.slice(0, 1)}
-                            </span>
-                          )}
-                          <span className="line-clamp-2">{category.name}</span>
-                        </Link>
-                      ))}
-                    </div>
+                      <ChevronDown
+                        size={15}
+                        className={`transition-transform duration-150 ${
+                          mobileSectionOpen === "categories" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileSectionOpen === "categories" && (
+                      <div className="mt-2 grid grid-cols-2 gap-1">
+                        {categories.map((category) => (
+                          <Link
+                            key={category._id}
+                            href={`/products?category=${encodeURIComponent(category.slug)}`}
+                            onClick={closeMobileMenu}
+                            className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
+                          >
+                            {category.image ? (
+                              <Image
+                                src={category.image}
+                                alt=""
+                                width={26}
+                                height={26}
+                                unoptimized
+                                className="h-[26px] w-[26px] rounded-md object-cover"
+                              />
+                            ) : (
+                              <span className="grid h-[26px] w-[26px] place-items-center rounded-md bg-neutral-100 text-[9px] font-bold">
+                                {category.name.slice(0, 1)}
+                              </span>
+                            )}
+                            <span className="line-clamp-2">{category.name}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 )}
 
                 {brands.length > 0 && (
                   <section className="mt-6 border-t border-neutral-100 pt-5">
-                    <h2 className="px-3 text-[9px] font-bold uppercase tracking-[0.17em] text-neutral-400">
+                    <button
+                      type="button"
+                      aria-expanded={mobileSectionOpen === "brands"}
+                      onClick={() =>
+                        setMobileSectionOpen((current) =>
+                          current === "brands" ? null : "brands",
+                        )
+                      }
+                      className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-[10px] font-bold uppercase tracking-[0.17em] text-neutral-500 transition hover:bg-neutral-50 hover:text-neutral-950"
+                    >
                       Brands
-                    </h2>
-                    <div className="mt-2 grid grid-cols-2 gap-1">
-                      {brands.map((brand) => (
-                        <Link
-                          key={brand._id}
-                          href={`/products?brand=${encodeURIComponent(brand.slug)}`}
-                          onClick={closeMobileMenu}
-                          className="flex min-h-11 items-center rounded-lg px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
-                        >
-                          {brand.name}
-                        </Link>
-                      ))}
-                    </div>
+                      <ChevronDown
+                        size={15}
+                        className={`transition-transform duration-150 ${
+                          mobileSectionOpen === "brands" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileSectionOpen === "brands" && (
+                      <div className="mt-2 grid grid-cols-2 gap-1">
+                        {brands.map((brand) => (
+                          <Link
+                            key={brand._id}
+                            href={`/products?brand=${encodeURIComponent(brand.slug)}`}
+                            onClick={closeMobileMenu}
+                            className="flex min-h-11 items-center rounded-lg px-3 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
+                          >
+                            {brand.name}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 )}
 

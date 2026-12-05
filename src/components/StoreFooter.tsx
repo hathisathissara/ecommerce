@@ -189,6 +189,7 @@ export default function StoreFooter({ settings }: { settings: StoreSettings }) {
                 <FooterLink href="/products">Shop All Products</FooterLink>
                 <FooterLink href="/gift-builder">Gift Box Builder</FooterLink>
                 <FooterLink href="/products?sort=newest">New Arrivals</FooterLink>
+                <FooterLink href="/download">Download Android App</FooterLink>
                 <FooterLink href="/contact">Contact Us</FooterLink>
               </nav>
             </section>
