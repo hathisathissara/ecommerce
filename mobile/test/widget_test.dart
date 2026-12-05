@@ -10,11 +10,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:ecommerce_app/main.dart';
-import 'package:ecommerce_app/providers/auth_provider.dart';
-import 'package:ecommerce_app/providers/cart_provider.dart';
-import 'package:ecommerce_app/providers/wishlist_provider.dart';
-import 'package:ecommerce_app/screens/checkout_screen.dart';
+import 'package:lumos_store/main.dart';
+import 'package:lumos_store/providers/auth_provider.dart';
+import 'package:lumos_store/providers/cart_provider.dart';
+import 'package:lumos_store/providers/wishlist_provider.dart';
+import 'package:lumos_store/screens/checkout_screen.dart';
 
 void main() {
   testWidgets('LumosStoreApp renders search bar smoke test', (

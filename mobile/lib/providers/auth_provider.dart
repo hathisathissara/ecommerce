@@ -13,10 +13,9 @@ class AuthProvider with ChangeNotifier {
   static const String _webClientId =
       "418156032226-koogibe8trhnj8t00bisfokst7u7gfa3.apps.googleusercontent.com";
 
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: ['email', 'profile'],
-    serverClientId: _webClientId,
-  );
+  static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  static final Future<void> _googleSignInInitialization = _googleSignIn
+      .initialize(serverClientId: _webClientId);
 
   String? _token;
   Map<String, dynamic>? _user;
@@ -173,13 +172,10 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) {
-        return false; // User cancelled sign-in
-      }
+      await _googleSignInInitialization;
+      final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
 
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
       final String? idToken = googleAuth.idToken;
 
       if (idToken == null) {
@@ -191,6 +187,9 @@ class AuthProvider with ChangeNotifier {
       final data = await ApiService.loginWithGoogle(idToken);
       await _saveSession(data['token'], data['user']);
       return true;
+    } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) return false;
+      rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -239,6 +238,7 @@ class AuthProvider with ChangeNotifier {
       // The user is already signed out in memory.
     }
     try {
+      await _googleSignInInitialization;
       await _googleSignIn.signOut();
     } catch (_) {}
   }

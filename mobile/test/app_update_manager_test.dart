@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:ecommerce_app/services/app_update_manager.dart';
+import 'package:lumos_store/services/app_update_manager.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -10,7 +10,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'package:ecommerce_app/widgets/app_update_dialog.dart';
+import 'package:lumos_store/widgets/app_update_dialog.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
