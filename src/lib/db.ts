@@ -14,8 +14,26 @@ if (!cached) {
 }
 
 async function connectDB() {
-  if (cached.conn) {
+  const connection = mongoose.connection;
+  if (connection.readyState === 1 && connection.db) {
+    cached.conn = mongoose;
+    cached.promise = Promise.resolve(mongoose);
     return cached.conn;
+  }
+
+  if (connection.readyState === 1) {
+    cached.conn = null;
+    cached.promise = null;
+    throw new Error("MongoDB reports a ready state without an initialized database.");
+  }
+
+  if (connection.readyState === 2) {
+    if (!cached.promise) {
+      cached.promise = connection.asPromise().then(() => mongoose);
+    }
+  } else {
+    cached.conn = null;
+    cached.promise = null;
   }
 
   if (!cached.promise) {
@@ -27,12 +45,19 @@ async function connectDB() {
       return mongoose;
     });
   }
-  
+
   try {
     cached.conn = await cached.promise;
   } catch (e) {
+    cached.conn = null;
     cached.promise = null;
     throw e;
+  }
+
+  if (Number(connection.readyState) !== 1 || !connection.db) {
+    cached.conn = null;
+    cached.promise = null;
+    throw new Error("MongoDB connection completed without a ready database.");
   }
 
   return cached.conn;
