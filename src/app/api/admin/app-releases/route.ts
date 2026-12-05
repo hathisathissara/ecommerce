@@ -14,6 +14,7 @@ import {
   isSha256,
   parseAppReleaseMetadata,
 } from "@/lib/app-release-validation";
+import { inspectApkArchive, toBuffer } from "@/lib/apk-validation";
 import AppReleaseUpload from "@/models/AppReleaseUpload";
 import AppReleaseUploadChunk from "@/models/AppReleaseUploadChunk";
 import AppVersion from "@/models/AppVersion";
@@ -21,8 +22,6 @@ import AppVersion from "@/models/AppVersion";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const APK_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -131,35 +130,72 @@ export async function POST(request: Request) {
       );
     }
 
-    const uploadChunks = (async function* () {
-      for (let index = 0; index < upload.chunkCount; index += 1) {
-        const chunk = await AppReleaseUploadChunk.findOne({
-          sessionId: upload._id,
-          index,
-        })
-          .select("data")
-          .lean();
-        if (!chunk?.data) {
-          throw new Error(`APK upload chunk ${index} is missing.`);
-        }
-        yield Buffer.from(chunk.data);
+    const chunkCache = new Map<number, Buffer>();
+    const getChunk = async (index: number) => {
+      const cachedChunk = chunkCache.get(index);
+      if (cachedChunk) {
+        chunkCache.delete(index);
+        chunkCache.set(index, cachedChunk);
+        return cachedChunk;
       }
-    })();
-    const chunkIterator = uploadChunks[Symbol.asyncIterator]();
-    const firstChunk = await chunkIterator.next();
-    if (firstChunk.done || !firstChunk.value) {
+
+      const chunk = await AppReleaseUploadChunk.findOne({
+        sessionId: upload._id,
+        index,
+      })
+        .select("data")
+        .lean();
+      const bytes = chunk ? toBuffer(chunk.data) : null;
+      const expectedSize =
+        index === upload.chunkCount - 1
+          ? upload.fileSize - index * upload.chunkSize
+          : upload.chunkSize;
+      if (!bytes || bytes.length !== expectedSize) {
+        throw new Error(`APK upload chunk ${index} is missing or corrupted.`);
+      }
+      chunkCache.set(index, bytes);
+      if (chunkCache.size > 8) {
+        const oldestIndex = chunkCache.keys().next().value;
+        if (oldestIndex !== undefined) chunkCache.delete(oldestIndex);
+      }
+      return bytes;
+    };
+    const readUploadedRange = async (offset: number, length: number) => {
+      if (
+        !Number.isSafeInteger(offset) ||
+        !Number.isSafeInteger(length) ||
+        offset < 0 ||
+        length < 0 ||
+        offset + length > upload.fileSize
+      ) {
+        throw new Error("APK archive requested data outside the uploaded file.");
+      }
+
+      const output = Buffer.alloc(length);
+      let outputOffset = 0;
+      while (outputOffset < length) {
+        const absoluteOffset = offset + outputOffset;
+        const chunkIndex = Math.floor(absoluteOffset / upload.chunkSize);
+        const chunk = await getChunk(chunkIndex);
+        const chunkOffset = absoluteOffset - chunkIndex * upload.chunkSize;
+        const bytesToCopy = Math.min(length - outputOffset, chunk.length - chunkOffset);
+        if (bytesToCopy <= 0) {
+          throw new Error("APK upload contains an incomplete data chunk.");
+        }
+        chunk.copy(output, outputOffset, chunkOffset, chunkOffset + bytesToCopy);
+        outputOffset += bytesToCopy;
+      }
+      return output;
+    };
+    const archiveInspection = await inspectApkArchive(
+      upload.fileSize,
+      readUploadedRange,
+    );
+    if (!archiveInspection.valid) {
       return NextResponse.json(
-        { error: "The APK upload contains no file data." },
-        { status: 400 },
-      );
-    }
-    const firstBytes = Buffer.from(firstChunk.value);
-    if (
-      firstBytes.length < APK_SIGNATURE.length ||
-      !firstBytes.subarray(0, APK_SIGNATURE.length).equals(APK_SIGNATURE)
-    ) {
-      return NextResponse.json(
-        { error: "The uploaded file is not a valid APK archive." },
+        {
+          error: `The uploaded file is not a valid APK archive. ${archiveInspection.reason}`,
+        },
         { status: 400 },
       );
     }
@@ -193,11 +229,8 @@ export async function POST(request: Request) {
     let receivedBytes = 0;
     const source = Readable.from(
       (async function* () {
-        yield firstBytes;
-        while (true) {
-          const next = await chunkIterator.next();
-          if (next.done) return;
-          yield Buffer.from(next.value);
+        for (let index = 0; index < upload.chunkCount; index += 1) {
+          yield await getChunk(index);
         }
       })(),
     );

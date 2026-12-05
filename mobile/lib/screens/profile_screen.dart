@@ -112,10 +112,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String? imageUrl = user?['image'];
     final String displayName = (user?['name'] ?? 'Customer').toString();
     final String displayEmail = (user?['email'] ?? '').toString();
-    final bool hasSavedShipping =
-        (user?['phone'] ?? '').toString().isNotEmpty &&
-            (user?['address'] ?? '').toString().isNotEmpty &&
-            (user?['city'] ?? '').toString().isNotEmpty;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F7F8),
@@ -190,28 +186,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: Colors.grey[300], fontSize: 12),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.2)),
-                            ),
-                            child: Text(
-                              hasSavedShipping
-                                  ? '✓ CHECKOUT READY'
-                                  : 'COMPLETE SHIPPING INFO',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
                           ),
                         ],
                       ),
