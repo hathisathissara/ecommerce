@@ -36,7 +36,10 @@ export async function GET(request: Request) {
         updateNotificationsEnabled: release.updateNotificationsEnabled !== false,
         updateMessage: release.updateMessage,
         apkUrl: release.githubAssetId
-          ? `/api/mobile/app-update/download?build=${release.latestBuildNumber}`
+          ? new URL(
+              `/api/mobile/app-update/download?build=${release.latestBuildNumber}`,
+              request.url,
+            ).toString()
           : release.apkUrl,
         fileSize: release.fileSize,
         sha256: release.sha256,

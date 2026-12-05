@@ -30,24 +30,24 @@ const API_BASE = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 
 export function getGitHubConfig(): GitHubConfig {
-  const repository = process.env.GITHUB_REPOSITORY?.trim();
+  const [configuredOwner, configuredRepository] =
+    process.env.GITHUB_REPOSITORY?.trim().split("/") ?? [];
+  const owner = process.env.GITHUB_OWNER?.trim() || configuredOwner;
+  const repository = process.env.GITHUB_REPO?.trim() || configuredRepository;
   const token = process.env.GITHUB_TOKEN?.trim();
-  const repositoryParts = repository?.split("/");
   if (
-    !repositoryParts ||
-    repositoryParts.length !== 2 ||
-    !repositoryParts[0] ||
-    !repositoryParts[1] ||
+    !owner ||
+    !repository ||
     !token
   ) {
     throw new Error(
-      "GitHub Releases are not configured. Set GITHUB_REPOSITORY and GITHUB_TOKEN.",
+      "GitHub Releases are not configured. Set GITHUB_OWNER, GITHUB_REPO, and GITHUB_TOKEN.",
     );
   }
 
   return {
-    owner: repositoryParts[0],
-    repository: repositoryParts[1],
+    owner,
+    repository,
     token,
   };
 }

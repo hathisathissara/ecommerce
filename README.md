@@ -101,7 +101,8 @@ CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 
 # GitHub Releases for Android app updates
-GITHUB_REPOSITORY=owner/repository
+GITHUB_OWNER=your_github_username
+GITHUB_REPO=ecommerce-app-releases
 GITHUB_TOKEN=github_fine_grained_token
 
 # Email Configuration (from your Gmail)
@@ -210,7 +211,7 @@ ecommerce/
 
 The existing Admin → App updates page publishes APKs as GitHub Releases and
 stores active version/update policy metadata in MongoDB. Configure
-`GITHUB_REPOSITORY` as `owner/repository` and `GITHUB_TOKEN` as a server-only
+`GITHUB_OWNER`, `GITHUB_REPO`, and `GITHUB_TOKEN` as server-only
 fine-grained token with **Contents: read and write** permission for that
 repository. Do not use a `NEXT_PUBLIC_` prefix for the token. Public and private
 repositories are supported; mobile clients never receive the GitHub token or
@@ -347,7 +348,7 @@ The Android app checks the public `GET /api/mobile/app-update` endpoint after st
 
 ### Configuration and signing
 
-Configure `GITHUB_REPOSITORY=owner/repository` and a server-only `GITHUB_TOKEN` with Contents read/write permission for that repository, in addition to the existing MongoDB and admin-authentication configuration. APK uploads are staged in MongoDB in 4 MiB chunks to work around serverless request-body limits. Allow temporary database storage equal to the APK size. The publish route has a 300-second execution limit; large or slow transfers may require a deployment plan/runtime with sufficient function duration.
+Configure `GITHUB_OWNER`, `GITHUB_REPO`, and a server-only `GITHUB_TOKEN` with Contents read/write permission for that repository, in addition to the existing MongoDB and admin-authentication configuration. APK uploads are staged in MongoDB in 4 MiB chunks to work around serverless request-body limits. Allow temporary database storage equal to the APK size. The publish route has a 300-second execution limit; large or slow transfers may require a deployment plan/runtime with sufficient function duration. For older setups, `GITHUB_REPOSITORY=owner/repository` remains supported as a fallback.
 
 The Android application ID remains `com.example.ecommerce_app`. Create a dedicated release key once, store it securely outside the repository, and keep a protected backup. For example, from PowerShell:
 
