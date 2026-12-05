@@ -7,6 +7,8 @@ export interface StoreSettings {
   contactAddress: string;
   deliveryCharge: number;
   freeDeliveryThreshold: number;
+  instagramUrl?: string;
+  facebookUrl?: string;
 }
 
 export interface StoreCategory {

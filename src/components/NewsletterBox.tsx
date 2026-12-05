@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { ArrowRight, Mail } from "lucide-react";
 
-export default function NewsletterBox() {
+type NewsletterBoxProps = {
+  variant?: "section" | "footer";
+};
+
+export default function NewsletterBox({ variant = "section" }: NewsletterBoxProps) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -40,6 +44,73 @@ export default function NewsletterBox() {
     }
   };
 
+  const isFooter = variant === "footer";
+
+  if (isFooter) {
+    return (
+      <section className="border-b border-[#292929] pb-10 sm:pb-12">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
+          <div className="max-w-md">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#292929] bg-[#141414] text-[#A1A1A1]">
+                <Mail size={17} strokeWidth={1.5} />
+              </span>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#A1A1A1]">
+                The Store Letter
+              </p>
+            </div>
+            <h2 className="mt-4 text-[22px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[28px]">
+              Join our private list.
+            </h2>
+            <p className="mt-2 max-w-sm text-[12px] leading-6 text-[#A1A1A1]">
+              New arrivals, considered edits, and occasional offers. Delivered with care.
+            </p>
+          </div>
+
+          <div className="w-full lg:max-w-[440px]">
+            <form onSubmit={handleSubscribe} className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+              <label htmlFor="newsletter-email" className="sr-only">
+                Email address
+              </label>
+              <input
+                id="newsletter-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Enter your email address"
+                autoComplete="email"
+                className="h-12 min-w-0 flex-1 rounded-none border border-[#292929] bg-[#141414] px-4 text-[12px] text-white outline-none transition duration-200 placeholder:text-[#6F6F6F] hover:border-[#3A3A3A] focus:border-[#6A6A6A] focus:ring-1 focus:ring-white/10"
+                required
+                disabled={loading}
+                suppressHydrationWarning
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 border border-white bg-white px-6 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B0B0B] transition duration-200 hover:bg-transparent hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loading ? "Joining" : "Subscribe"}
+                {!loading && <ArrowRight size={14} strokeWidth={1.5} />}
+              </button>
+            </form>
+            <div className="min-h-[20px]">
+              {message && (
+                <p className="mt-3 text-[11px] text-[#D4D4D4]" role="status">
+                  {message}
+                </p>
+              )}
+              {error && (
+                <p className="mt-3 text-[11px] text-[#D4D4D4]" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="border-y border-neutral-200 bg-neutral-50">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-9 sm:px-8 md:flex-row md:items-center md:justify-between md:gap-10 md:py-11 lg:px-10">
@@ -75,6 +146,7 @@ export default function NewsletterBox() {
               className="h-11 min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-4 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-700 focus:ring-2 focus:ring-neutral-900/5"
               required
               disabled={loading}
+              suppressHydrationWarning
             />
             <button
               type="submit"

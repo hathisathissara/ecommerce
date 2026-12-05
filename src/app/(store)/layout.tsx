@@ -45,6 +45,8 @@ async function getStorefrontData(): Promise<{
     deliveryCharge: settingsDocument?.deliveryCharge ?? defaultSettings.deliveryCharge,
     freeDeliveryThreshold:
       settingsDocument?.freeDeliveryThreshold ?? defaultSettings.freeDeliveryThreshold,
+    instagramUrl: settingsDocument?.instagramUrl || "",
+    facebookUrl: settingsDocument?.facebookUrl || "",
   };
   const categories: StoreCategory[] = categoryDocuments.map((category) => ({
     _id: category._id.toString(),
