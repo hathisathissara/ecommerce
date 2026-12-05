@@ -467,10 +467,13 @@ export default function AdminAppUpdates() {
           Version name
           <input
             required
-            pattern="\\d+\\.\\d+\\.\\d+"
-            placeholder="1.2.0"
+            pattern="[0-9]+\.[0-9]+\.[0-9]+"
+            title="Use format: 1.0.0"
+            inputMode="text"
+            autoComplete="off"
+            placeholder="1.0.0"
             value={value.latestVersion}
-            onChange={(event) => onChange("latestVersion", event.target.value)}
+            onChange={(event) => onChange("latestVersion", event.target.value.trim())}
             className="mt-2 w-full rounded-xl border border-gray-200 px-3.5 py-3 text-sm font-medium text-gray-900 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
         </label>
@@ -492,11 +495,14 @@ export default function AdminAppUpdates() {
           Minimum supported version
           <input
             required
-            pattern="\\d+\\.\\d+\\.\\d+"
+            pattern="[0-9]+\.[0-9]+\.[0-9]+"
+            title="Use format: 1.0.0"
+            inputMode="text"
+            autoComplete="off"
             placeholder="1.0.0"
             value={value.minimumVersion}
             onChange={(event) =>
-              onChange("minimumVersion", event.target.value)
+              onChange("minimumVersion", event.target.value.trim())
             }
             className="mt-2 w-full rounded-xl border border-gray-200 px-3.5 py-3 text-sm font-medium text-gray-900 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
