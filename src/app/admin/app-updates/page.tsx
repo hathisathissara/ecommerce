@@ -64,6 +64,41 @@ const emptyFields: ReleaseFields = {
   releaseNotes: "",
 };
 
+function nextPatchVersion(version: string) {
+  const match = version.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) return version.trim() || "1.0.0";
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}`;
+}
+
+function getSuggestedFields(releases: AppRelease[]): ReleaseFields {
+  const latest = [...releases].sort(
+    (a, b) => b.latestBuildNumber - a.latestBuildNumber,
+  )[0];
+  const active = releases.find((release) => release.isActive) ?? latest;
+
+  if (!latest) {
+    return {
+      latestVersion: "1.0.0",
+      latestBuildNumber: "1",
+      minimumVersion: "1.0.0",
+      minimumBuildNumber: "1",
+      forceUpdate: false,
+      updateMessage: "",
+      releaseNotes: "",
+    };
+  }
+
+  return {
+    latestVersion: nextPatchVersion(latest.latestVersion),
+    latestBuildNumber: String(latest.latestBuildNumber + 1),
+    minimumVersion: active?.minimumVersion ?? "1.0.0",
+    minimumBuildNumber: String(active?.minimumBuildNumber ?? 1),
+    forceUpdate: false,
+    updateMessage: "",
+    releaseNotes: "",
+  };
+}
+
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -162,6 +197,15 @@ export default function AdminAppUpdates() {
   const [editing, setEditing] = useState<AppRelease | null>(null);
   const [editFields, setEditFields] = useState<ReleaseFields>(emptyFields);
 
+  const applySuggestedFields = useCallback((items: AppRelease[]) => {
+    setFields((current) => {
+      if (current.latestVersion.trim() || current.latestBuildNumber.trim()) {
+        return current;
+      }
+      return getSuggestedFields(items);
+    });
+  }, []);
+
   const loadReleases = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -169,12 +213,13 @@ export default function AdminAppUpdates() {
       const data = await fetchReleases();
       setReleases(data.releases);
       setTotalReleases(data.total);
+      applySuggestedFields(data.releases);
     } catch (loadError) {
       setError(errorMessage(loadError, "Could not load app releases."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applySuggestedFields]);
 
   useEffect(() => {
     let active = true;
@@ -183,6 +228,12 @@ export default function AdminAppUpdates() {
         if (!active) return;
         setReleases(data.releases);
         setTotalReleases(data.total);
+        setFields((current) => {
+          if (current.latestVersion.trim() || current.latestBuildNumber.trim()) {
+            return current;
+          }
+          return getSuggestedFields(data.releases);
+        });
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -292,7 +343,10 @@ export default function AdminAppUpdates() {
         "apk-file",
       ) as HTMLInputElement | null;
       if (input) input.value = "";
-      await loadReleases();
+      const data = await fetchReleases();
+      setReleases(data.releases);
+      setTotalReleases(data.total);
+      setFields(getSuggestedFields(data.releases));
     } catch (uploadError) {
       setError(
         uploadError instanceof Error
