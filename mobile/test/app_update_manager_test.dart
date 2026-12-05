@@ -43,15 +43,17 @@ void main() {
     bool forceUpdate = false,
     int fileSize = 4,
     String? checksum,
+    String apkUrl = 'https://updates.example.com/app.apk',
   }) {
     return AppUpdateInfo(
+      currentVersion: '1.0.0',
       latestVersion: '1.0.1',
       latestBuildNumber: latestBuild,
       minimumVersion: '1.0.0',
       minimumBuildNumber: minimumBuild,
       forceUpdate: forceUpdate,
       updateMessage: 'Update available',
-      apkUrl: 'https://updates.example.com/app.apk',
+      apkUrl: apkUrl,
       fileSize: fileSize,
       sha256: checksum ?? List.filled(64, '0').join(),
       releaseNotes: '',
@@ -203,6 +205,7 @@ void main() {
           calls.add(call.method);
           return true;
         });
+
     final manager = createManager(
       client: MockClient((_) async => http.Response.bytes(bytes, 200)),
       tempDirectoryLoader: () async => temporaryDirectory,
@@ -221,6 +224,39 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  test(
+    'relative APK proxy URLs resolve against the mobile API origin',
+    () async {
+      final bytes = [0x50, 0x4b, 0x03, 0x04];
+      final temporaryDirectory = await Directory.systemTemp.createTemp(
+        'apk-update-test-',
+      );
+      temporaryDirectories.add(temporaryDirectory);
+      Uri? requestedUri;
+      final manager = createManager(
+        client: MockClient((request) async {
+          requestedUri = request.url;
+          return http.Response.bytes(bytes, 200);
+        }),
+        tempDirectoryLoader: () async => temporaryDirectory,
+      );
+
+      await manager.downloadAndInstall(
+        release(
+          fileSize: bytes.length,
+          checksum: sha256.convert(bytes).toString(),
+          apkUrl: '/api/mobile/app-update/download?build=2',
+        ),
+        onProgress: (_) {},
+      );
+
+      expect(requestedUri?.scheme, 'https');
+      expect(requestedUri?.host, 'api.example.com');
+      expect(requestedUri?.path, '/api/mobile/app-update/download');
+      expect(requestedUri?.queryParameters['build'], '2');
+    },
+  );
 
   test(
     'checksum mismatch stops before APK verification or installation',
@@ -357,6 +393,7 @@ void main() {
 
     expect(find.text('LATER'), findsNothing);
     expect(find.text('UPDATE NOW'), findsOneWidget);
+    expect(find.text('Current version 1.0.0'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pump();

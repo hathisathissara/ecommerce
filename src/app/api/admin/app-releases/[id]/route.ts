@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import cloudinary from "@/lib/cloudinary-server";
+import { githubRequest, repositoryPath } from "@/lib/github-releases";
 import { parseAppReleaseMetadata } from "@/lib/app-release-validation";
 import AppVersion from "@/models/AppVersion";
 
@@ -139,15 +140,22 @@ export async function DELETE(_request: Request, context: RouteContext) {
       );
     }
 
-    const result = await cloudinary.uploader.destroy(
-      release.cloudinaryPublicId,
-      { resource_type: "raw", invalidate: true },
-    );
-    if (result.result !== "ok" && result.result !== "not found") {
-      return NextResponse.json(
-        { error: "Cloudinary could not delete the APK." },
-        { status: 502 },
+    if (release.githubReleaseId !== undefined) {
+      await githubRequest<void>(
+        repositoryPath(`/releases/${release.githubReleaseId}`),
+        { method: "DELETE" },
       );
+    } else {
+      const result = await cloudinary.uploader.destroy(
+        release.cloudinaryPublicId,
+        { resource_type: "raw", invalidate: true },
+      );
+      if (result.result !== "ok" && result.result !== "not found") {
+        return NextResponse.json(
+          { error: "Cloudinary could not delete the APK." },
+          { status: 502 },
+        );
+      }
     }
 
     await release.deleteOne();

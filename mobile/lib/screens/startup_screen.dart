@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/app_update_manager.dart';
@@ -18,9 +19,11 @@ class StartupGate extends StatefulWidget {
 
 class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
   late final AppUpdateManager _updateManager;
+  late final Future<void> _preferencesReady;
   AppUpdateInfo? _mandatoryUpdate;
   AppUpdateInfo? _optionalUpdate;
   int? _dismissedOptionalBuild;
+  DateTime? _lastUpdateCheckAt;
   int? _dialogBuildNumber;
   int _dialogRequestId = 0;
   bool _dialogRoutePresented = false;
@@ -32,11 +35,12 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _updateManager = AppUpdateManager();
+    _preferencesReady = _loadUpdatePreferences();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<AuthProvider>().initialize();
-      unawaited(_checkForUpdate());
+      unawaited(_checkForUpdate(force: true));
     });
   }
 
@@ -57,12 +61,42 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
     unawaited(_checkForUpdate());
   }
 
-  Future<void> _checkForUpdate() async {
+  Future<void> _loadUpdatePreferences() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      _dismissedOptionalBuild = preferences.getInt(
+        'dismissed_optional_update_build',
+      );
+      final lastChecked = preferences.getInt('last_app_update_check_ms');
+      if (lastChecked != null) {
+        _lastUpdateCheckAt = DateTime.fromMillisecondsSinceEpoch(lastChecked);
+      }
+    } catch (error) {
+      debugPrint('Could not restore app update preferences: $error');
+    }
+  }
+
+  Future<void> _checkForUpdate({bool force = false}) async {
     if (_checkingForUpdate) return;
     _checkingForUpdate = true;
+    await _preferencesReady;
+    if (!mounted) {
+      _checkingForUpdate = false;
+      return;
+    }
+    final now = DateTime.now();
+    if (!force &&
+        _lastUpdateCheckAt != null &&
+        now.difference(_lastUpdateCheckAt!) < const Duration(hours: 6)) {
+      _checkingForUpdate = false;
+      return;
+    }
+
     final result = await _updateManager.checkForUpdate();
     _checkingForUpdate = false;
     if (!mounted) return;
+    _lastUpdateCheckAt = now;
+    unawaited(_storeLastUpdateCheck(now));
 
     if (result.error != null) {
       if (context.read<AuthProvider>().isInitialized) {
@@ -73,7 +107,7 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
               content: const Text('Could not check for app updates.'),
               action: SnackBarAction(
                 label: 'RETRY',
-                onPressed: () => unawaited(_checkForUpdate()),
+                onPressed: () => unawaited(_checkForUpdate(force: true)),
               ),
             ),
           );
@@ -111,6 +145,32 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _storeDismissedOptionalBuild(int buildNumber) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setInt(
+        'dismissed_optional_update_build',
+        buildNumber,
+      );
+      if (!saved) debugPrint('Could not save dismissed app update version.');
+    } catch (error) {
+      debugPrint('Could not save dismissed app update version: $error');
+    }
+  }
+
+  Future<void> _storeLastUpdateCheck(DateTime checkedAt) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setInt(
+        'last_app_update_check_ms',
+        checkedAt.millisecondsSinceEpoch,
+      );
+      if (!saved) debugPrint('Could not save the last app update check time.');
+    } catch (error) {
+      debugPrint('Could not save the last app update check time: $error');
+    }
+  }
+
   void _showUpdateDialog(AppUpdateInfo update, {required bool mandatory}) {
     if (!mounted) return;
     if (_updateDialogVisible) {
@@ -141,11 +201,18 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
           mandatory: mandatory,
           onLater: () {
             _dismissedOptionalBuild = update.latestBuildNumber;
+            unawaited(_storeDismissedOptionalBuild(update.latestBuildNumber));
             Navigator.of(dialogContext).pop();
           },
         ),
       ).whenComplete(() {
         if (!mounted) return;
+        if (!_dialogMandatory &&
+            _dialogBuildNumber != null &&
+            _dismissedOptionalBuild != _dialogBuildNumber) {
+          _dismissedOptionalBuild = _dialogBuildNumber;
+          unawaited(_storeDismissedOptionalBuild(_dialogBuildNumber!));
+        }
         _dialogRoutePresented = false;
         setState(() {
           _updateDialogVisible = false;
@@ -156,6 +223,7 @@ class _StartupGateState extends State<StartupGate> with WidgetsBindingObserver {
           _showUpdateDialog(pendingMandatory, mandatory: true);
           return;
         }
+
         final pendingOptional = _optionalUpdate;
         if (pendingOptional != null &&
             _dismissedOptionalBuild != pendingOptional.latestBuildNumber) {

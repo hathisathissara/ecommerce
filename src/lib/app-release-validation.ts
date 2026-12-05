@@ -5,6 +5,7 @@ export type AppReleaseMetadata = {
   minimumVersion: string;
   minimumBuildNumber: number;
   forceUpdate: boolean;
+  updateNotificationsEnabled: boolean;
   updateMessage: string;
   releaseNotes: string;
 };
@@ -52,12 +53,17 @@ export function parseAppReleaseMetadata(
     typeof input.updateMessage === "string" ? input.updateMessage.trim() : "";
   const releaseNotes =
     typeof input.releaseNotes === "string" ? input.releaseNotes.trim() : "";
+  const updateNotificationsEnabled =
+    input.updateNotificationsEnabled === undefined
+      ? true
+      : input.updateNotificationsEnabled;
 
   if (
     !parseVersion(latestVersion) ||
     !parseVersion(minimumVersion) ||
     input.minimumBuildNumber > input.latestBuildNumber ||
     compareVersions(minimumVersion, latestVersion) > 0 ||
+    typeof updateNotificationsEnabled !== "boolean" ||
     updateMessage.length > 500 ||
     releaseNotes.length > 5000
   ) {
@@ -71,6 +77,7 @@ export function parseAppReleaseMetadata(
     minimumVersion,
     minimumBuildNumber: input.minimumBuildNumber,
     forceUpdate: input.forceUpdate,
+    updateNotificationsEnabled,
     updateMessage,
     releaseNotes,
   };

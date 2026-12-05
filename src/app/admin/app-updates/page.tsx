@@ -23,9 +23,14 @@ type AppRelease = {
   minimumVersion: string;
   minimumBuildNumber: number;
   forceUpdate: boolean;
+  updateNotificationsEnabled: boolean;
   updateMessage: string;
   apkUrl: string;
   cloudinaryPublicId: string;
+  githubReleaseId?: number;
+  githubAssetId?: number;
+  githubTagName?: string;
+  apkFileName?: string;
   fileSize: number;
   sha256: string;
   releaseNotes: string;
@@ -39,19 +44,19 @@ type ReleaseFields = {
   minimumVersion: string;
   minimumBuildNumber: string;
   forceUpdate: boolean;
+  updateNotificationsEnabled: boolean;
   updateMessage: string;
   releaseNotes: string;
 };
 
-type UploadSignature = {
-  cloudName: string;
-  apiKey: string;
-  signature: string;
-  timestamp: number;
-  folder: string;
-  publicId: string;
-  context: string;
-  overwrite: boolean;
+type GitHubReleaseOption = {
+  id: number;
+  tagName: string;
+  name: string;
+  releaseNotes: string;
+  publishedAt: string;
+  synchronized: boolean;
+  apkAssets: { id: number; name: string; size: number }[];
 };
 
 const emptyFields: ReleaseFields = {
@@ -60,9 +65,12 @@ const emptyFields: ReleaseFields = {
   minimumVersion: "1.0.0",
   minimumBuildNumber: "1",
   forceUpdate: false,
+  updateNotificationsEnabled: true,
   updateMessage: "",
   releaseNotes: "",
 };
+
+const MAX_APK_SIZE = 2 * 1024 * 1024 * 1024;
 
 function nextPatchVersion(version: string) {
   const match = version.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
@@ -83,6 +91,7 @@ function getSuggestedFields(releases: AppRelease[]): ReleaseFields {
       minimumVersion: "1.0.0",
       minimumBuildNumber: "1",
       forceUpdate: false,
+      updateNotificationsEnabled: true,
       updateMessage: "",
       releaseNotes: "",
     };
@@ -94,6 +103,7 @@ function getSuggestedFields(releases: AppRelease[]): ReleaseFields {
     minimumVersion: active?.minimumVersion ?? "1.0.0",
     minimumBuildNumber: String(active?.minimumBuildNumber ?? 1),
     forceUpdate: false,
+    updateNotificationsEnabled: true,
     updateMessage: "",
     releaseNotes: "",
   };
@@ -104,58 +114,99 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function hashFile(file: File) {
-  return file.arrayBuffer().then(async (buffer) => {
-    const digest = await window.crypto.subtle.digest("SHA-256", buffer);
-    return Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-  });
-}
-
-function uploadToCloudinary(
+function uploadToGitHub(
   file: File,
-  upload: UploadSignature,
+  fields: ReleaseFields,
   onProgress: (progress: number) => void,
+  onStatus: (status: string) => void,
 ) {
-  return new Promise<{ public_id: string }>((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open(
-      "POST",
-      `https://api.cloudinary.com/v1_1/${upload.cloudName}/raw/upload`,
+  const metadata = {
+    platform: "android",
+    latestVersion: fields.latestVersion.trim(),
+    latestBuildNumber: Number(fields.latestBuildNumber),
+    minimumVersion: fields.minimumVersion.trim(),
+    minimumBuildNumber: Number(fields.minimumBuildNumber),
+    forceUpdate: fields.forceUpdate,
+    updateNotificationsEnabled: fields.updateNotificationsEnabled,
+    updateMessage: fields.updateMessage.trim(),
+    releaseNotes: fields.releaseNotes.trim(),
+  };
+
+  return (async () => {
+    const sessionResponse = await fetch(
+      "/api/admin/app-releases/upload-session",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: file.name, fileSize: file.size }),
+      },
     );
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-      }
-    };
-    request.onerror = () => reject(new Error("APK upload was interrupted."));
-    request.onload = () => {
-      let response: { public_id?: string; error?: { message?: string } };
-      try {
-        response = JSON.parse(request.responseText);
-      } catch {
-        reject(new Error("Cloudinary returned an invalid upload response."));
-        return;
-      }
-      if (request.status < 200 || request.status >= 300 || !response.public_id) {
-        reject(new Error(response.error?.message || "APK upload failed."));
-        return;
-      }
-      resolve({ public_id: response.public_id });
+    if (!sessionResponse.ok) {
+      throw new Error(await responseError(sessionResponse));
+    }
+    const session = (await sessionResponse.json()) as {
+      uploadId: string;
+      chunkSize: number;
+      chunkCount: number;
     };
 
-    const body = new FormData();
-    body.append("file", file);
-    body.append("api_key", upload.apiKey);
-    body.append("timestamp", String(upload.timestamp));
-    body.append("folder", upload.folder);
-    body.append("public_id", upload.publicId);
-    body.append("context", upload.context);
-    body.append("overwrite", String(upload.overwrite));
-    body.append("signature", upload.signature);
-    request.send(body);
-  });
+    let uploadedBytes = 0;
+    for (let index = 0; index < session.chunkCount; index += 1) {
+      const start = index * session.chunkSize;
+      const end = Math.min(file.size, start + session.chunkSize);
+      const chunk = file.slice(start, end);
+      onStatus(`Uploading APK to secure staging (${index + 1}/${session.chunkCount})...`);
+      await new Promise<void>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open(
+          "PUT",
+          `/api/admin/app-releases/upload-session/${encodeURIComponent(session.uploadId)}/${index}`,
+        );
+        request.setRequestHeader("Content-Type", "application/octet-stream");
+        request.timeout = 120_000;
+        request.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            onProgress(
+              Math.min(
+                94,
+                Math.round(((uploadedBytes + event.loaded) / file.size) * 94),
+              ),
+            );
+          }
+        };
+        request.onerror = () => reject(new Error("APK chunk upload was interrupted."));
+        request.ontimeout = () => reject(new Error("APK chunk upload timed out."));
+        request.onload = () => {
+          let response: { error?: string } = {};
+          try {
+            response = JSON.parse(request.responseText);
+          } catch {
+            reject(new Error("The server returned an invalid upload response."));
+            return;
+          }
+          if (request.status < 200 || request.status >= 300) {
+            reject(new Error(response.error || "APK chunk upload failed."));
+            return;
+          }
+          uploadedBytes += chunk.size;
+          resolve();
+        };
+        request.send(chunk);
+      });
+    }
+
+    onStatus("Publishing GitHub release and verifying the APK...");
+    onProgress(96);
+    const publishResponse = await fetch("/api/admin/app-releases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uploadId: session.uploadId, metadata }),
+    });
+    if (!publishResponse.ok) {
+      throw new Error(await responseError(publishResponse));
+    }
+    onProgress(100);
+  })();
 }
 
 async function responseError(response: Response) {
@@ -183,19 +234,46 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
+async function fetchGitHubReleases() {
+  const response = await fetch("/api/admin/app-releases/github", {
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(await responseError(response));
+  const data = await response.json();
+  if (!Array.isArray(data.releases)) {
+    throw new Error("The GitHub release response is invalid.");
+  }
+  return data.releases as GitHubReleaseOption[];
+}
+
 export default function AdminAppUpdates() {
   const [releases, setReleases] = useState<AppRelease[]>([]);
+  const [githubReleases, setGitHubReleases] = useState<GitHubReleaseOption[]>([]);
   const [totalReleases, setTotalReleases] = useState(0);
   const [fields, setFields] = useState<ReleaseFields>(emptyFields);
   const [apkFile, setApkFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [githubLoading, setGitHubLoading] = useState(false);
+  const [syncingAssetId, setSyncingAssetId] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<AppRelease | null>(null);
   const [editFields, setEditFields] = useState<ReleaseFields>(emptyFields);
+
+  const refreshGitHubReleases = async () => {
+    setGitHubLoading(true);
+    setError("");
+    try {
+      setGitHubReleases(await fetchGitHubReleases());
+    } catch (loadError) {
+      setError(errorMessage(loadError, "Could not load GitHub releases."));
+    } finally {
+      setGitHubLoading(false);
+    }
+  };
 
   const applySuggestedFields = useCallback((items: AppRelease[]) => {
     setFields((current) => {
@@ -223,6 +301,15 @@ export default function AdminAppUpdates() {
 
   useEffect(() => {
     let active = true;
+    void fetchGitHubReleases()
+      .then((items) => {
+        if (active) setGitHubReleases(items);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(errorMessage(loadError, "Could not load GitHub releases."));
+        }
+      });
     void fetchReleases()
       .then((data) => {
         if (!active) return;
@@ -261,8 +348,8 @@ export default function AdminAppUpdates() {
       setError("Choose an APK file.");
       return;
     }
-    if (apkFile.size < 1 || apkFile.size > 100_000_000) {
-      setError("APK files must be smaller than 100 MB.");
+    if (apkFile.size < 4 || apkFile.size > MAX_APK_SIZE) {
+      setError("APK files must be between 4 bytes and 2 GiB.");
       return;
     }
     if (
@@ -289,50 +376,8 @@ export default function AdminAppUpdates() {
         throw new Error("The selected file is not a valid APK archive.");
       }
 
-      setStatus("Calculating SHA-256...");
-      const sha256 = await hashFile(apkFile);
-      const signatureResponse = await fetch(
-        "/api/admin/app-releases/upload-signature",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileName: apkFile.name,
-            fileSize: apkFile.size,
-            sha256,
-          }),
-        },
-      );
-      if (!signatureResponse.ok) {
-        throw new Error(await responseError(signatureResponse));
-      }
-
-      setStatus("Uploading APK to Cloudinary...");
-      const upload = (await signatureResponse.json()) as UploadSignature;
-      const uploaded = await uploadToCloudinary(apkFile, upload, setProgress);
-
-      setStatus("Saving release...");
-      const releaseResponse = await fetch("/api/admin/app-releases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          platform: "android",
-          latestVersion: fields.latestVersion.trim(),
-          latestBuildNumber: Number(fields.latestBuildNumber),
-          minimumVersion: fields.minimumVersion.trim(),
-          minimumBuildNumber: Number(fields.minimumBuildNumber),
-          forceUpdate: fields.forceUpdate,
-          updateMessage: fields.updateMessage.trim(),
-          releaseNotes: fields.releaseNotes.trim(),
-          activateImmediately: true,
-          cloudinaryPublicId: uploaded.public_id,
-          fileSize: apkFile.size,
-          sha256,
-        }),
-      });
-      if (!releaseResponse.ok) {
-        throw new Error(await responseError(releaseResponse));
-      }
+      setStatus("Uploading APK to GitHub...");
+      await uploadToGitHub(apkFile, fields, setProgress, setStatus);
 
       setProgress(100);
       setStatus("Release published.");
@@ -347,6 +392,7 @@ export default function AdminAppUpdates() {
       setReleases(data.releases);
       setTotalReleases(data.total);
       setFields(getSuggestedFields(data.releases));
+      await refreshGitHubReleases();
     } catch (uploadError) {
       setError(
         uploadError instanceof Error
@@ -356,6 +402,56 @@ export default function AdminAppUpdates() {
       setStatus("");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const synchronizeGitHubRelease = async (
+    release: GitHubReleaseOption,
+    asset: GitHubReleaseOption["apkAssets"][number],
+  ) => {
+    const tagVersion = release.tagName.match(/^v?(\d+\.\d+\.\d+)$/)?.[1];
+    if (!tagVersion) {
+      setError(`Release tag ${release.tagName} must use a version like v1.2.3.`);
+      return;
+    }
+    if (
+      !Number.isSafeInteger(Number(fields.latestBuildNumber)) ||
+      !Number.isSafeInteger(Number(fields.minimumBuildNumber))
+    ) {
+      setError("Enter valid build numbers in the publishing form before syncing.");
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setSyncingAssetId(asset.id);
+    try {
+      const response = await fetch("/api/admin/app-releases/github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          releaseId: release.id,
+          assetId: asset.id,
+          metadata: {
+            platform: "android",
+            ...fields,
+            latestVersion: tagVersion,
+            latestBuildNumber: Number(fields.latestBuildNumber),
+            minimumBuildNumber: Number(fields.minimumBuildNumber),
+            releaseNotes: release.releaseNotes || fields.releaseNotes,
+          },
+        }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      setNotice(`GitHub release ${release.tagName} is active for mobile updates.`);
+      const data = await fetchReleases();
+      setReleases(data.releases);
+      setTotalReleases(data.total);
+      setFields(getSuggestedFields(data.releases));
+    } catch (syncError) {
+      setError(errorMessage(syncError, "Could not synchronize this GitHub release."));
+    } finally {
+      setSyncingAssetId(null);
     }
   };
 
@@ -390,7 +486,11 @@ export default function AdminAppUpdates() {
     if (
       release.isActive ||
       !window.confirm(
-        `Delete version ${release.latestVersion} and its APK from Cloudinary?`,
+        `Delete version ${release.latestVersion} and its ${
+          release.githubReleaseId === undefined
+            ? "legacy Cloudinary APK"
+            : "GitHub release and all of its assets"
+        }?`,
       )
     ) {
       return;
@@ -421,6 +521,7 @@ export default function AdminAppUpdates() {
       minimumVersion: release.minimumVersion,
       minimumBuildNumber: String(release.minimumBuildNumber),
       forceUpdate: release.forceUpdate,
+      updateNotificationsEnabled: release.updateNotificationsEnabled !== false,
       updateMessage: release.updateMessage,
       releaseNotes: release.releaseNotes,
     });
@@ -460,6 +561,7 @@ export default function AdminAppUpdates() {
   const releaseFields = (
     value: ReleaseFields,
     onChange: (key: keyof ReleaseFields, value: string | boolean) => void,
+    lockVersion = false,
   ) => (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -472,6 +574,7 @@ export default function AdminAppUpdates() {
             inputMode="text"
             autoComplete="off"
             placeholder="1.0.0"
+            disabled={lockVersion}
             value={value.latestVersion}
             onChange={(event) => onChange("latestVersion", event.target.value.trim())}
             className="mt-2 w-full rounded-xl border border-gray-200 px-3.5 py-3 text-sm font-medium text-gray-900 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
@@ -484,6 +587,7 @@ export default function AdminAppUpdates() {
             type="number"
             min="1"
             step="1"
+            disabled={lockVersion}
             value={value.latestBuildNumber}
             onChange={(event) =>
               onChange("latestBuildNumber", event.target.value)
@@ -559,6 +663,24 @@ export default function AdminAppUpdates() {
           </span>
         </span>
       </label>
+      <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+        <input
+          type="checkbox"
+          checked={value.updateNotificationsEnabled}
+          onChange={(event) =>
+            onChange("updateNotificationsEnabled", event.target.checked)
+          }
+          className="mt-0.5 h-4 w-4 accent-gray-900"
+        />
+        <span>
+          <span className="block text-sm font-bold text-gray-900">
+            Enable update notifications
+          </span>
+          <span className="mt-1 block text-xs leading-relaxed text-gray-500">
+            When disabled, the mobile update API will not announce this release.
+          </span>
+        </span>
+      </label>
     </>
   );
 
@@ -567,14 +689,14 @@ export default function AdminAppUpdates() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-[11px] font-black uppercase tracking-[0.2em] text-gray-400">
-            Direct APK distribution
+            GitHub Releases · Android
           </p>
           <h2 className="mt-2 text-3xl font-black tracking-tight text-gray-950">
             App updates
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-500">
-            Publish signed Android releases and control which version is offered
-            to customers.
+            Publish APKs directly to GitHub Releases or synchronize an existing
+            stable release. Update metadata remains managed here.
           </p>
         </div>
         <button
@@ -584,7 +706,7 @@ export default function AdminAppUpdates() {
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          Refresh
+          Refresh history
         </button>
       </div>
 
@@ -657,10 +779,108 @@ export default function AdminAppUpdates() {
           </div>
           <p className="mt-4 text-sm font-bold">SHA-256 verified</p>
           <p className="mt-1 text-xs leading-relaxed text-gray-400">
-            APKs are stored as unique raw assets. Update clients verify their
-            checksum before opening Android&apos;s installer.
+            GitHub assets are checksum-verified on the server and again by
+            Android before the installer opens.
           </p>
         </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
+          <div>
+            <h3 className="text-lg font-black text-gray-950">
+              Published GitHub releases
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-gray-500">
+              Stable published releases only. Sync uses the version in the tag
+              and the build/update settings in the publishing form below.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshGitHubReleases()}
+            disabled={githubLoading}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={14}
+              className={githubLoading ? "animate-spin" : ""}
+            />
+            Check GitHub
+          </button>
+        </div>
+        {githubLoading && githubReleases.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-gray-500">
+            <LoaderCircle size={16} className="animate-spin" />
+            Loading GitHub releases...
+          </div>
+        ) : githubReleases.length === 0 ? (
+          <p className="px-6 py-10 text-center text-sm text-gray-500">
+            No published stable GitHub releases with APK assets were found.
+          </p>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {githubReleases.map((release) => (
+              <article
+                key={release.id}
+                className="flex flex-col gap-4 px-5 py-5 sm:px-6"
+              >
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-black text-gray-950">
+                      {release.name}{" "}
+                      <span className="font-semibold text-gray-500">
+                        ({release.tagName})
+                      </span>
+                    </h4>
+                    <p className="mt-1 text-xs text-gray-400">
+                      Published{" "}
+                      {new Date(release.publishedAt).toLocaleDateString()}
+                    </p>
+                    {release.releaseNotes && (
+                      <details className="mt-2 text-xs text-gray-500">
+                        <summary className="cursor-pointer font-bold text-gray-600">
+                          Preview release notes
+                        </summary>
+                        <p className="mt-2 whitespace-pre-wrap leading-relaxed">
+                          {release.releaseNotes}
+                        </p>
+                      </details>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {release.apkAssets.map((asset) => (
+                      <div
+                        key={asset.id}
+                        className="flex flex-wrap items-center justify-end gap-2"
+                      >
+                        <span className="max-w-56 truncate text-xs text-gray-600">
+                          {asset.name} · {formatBytes(asset.size)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={
+                            syncingAssetId !== null || release.synchronized
+                          }
+                          onClick={() =>
+                            void synchronizeGitHubRelease(release, asset)
+                          }
+                          className="rounded-lg bg-gray-950 px-3 py-2 text-[11px] font-bold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {syncingAssetId === asset.id
+                            ? "Syncing..."
+                            : release.synchronized
+                              ? "Already synced"
+                              : "Sync & activate"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
@@ -670,11 +890,12 @@ export default function AdminAppUpdates() {
         >
           <div>
             <h3 className="text-lg font-black text-gray-950">
-              Publish a release
+              Upload and publish a release
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-500">
-              Upload a new APK. Its build number must be higher than every
-              previous release.
+              The backend creates a draft GitHub release, streams and verifies
+              the APK, then publishes and activates it. Tag: v
+              {fields.latestVersion || "1.0.0"}.
             </p>
           </div>
 
@@ -694,7 +915,7 @@ export default function AdminAppUpdates() {
               <span className="mt-1 text-xs text-gray-500">
                 {apkFile
                   ? `${formatBytes(apkFile.size)} · APK`
-                  : "Android package · maximum 100 MB"}
+                  : "Android package · maximum 2 GiB"}
               </span>
               <input
                 id="apk-file"
@@ -742,8 +963,8 @@ export default function AdminAppUpdates() {
             {saving ? "Publishing release..." : "Upload and publish"}
           </button>
           <p className="text-center text-[11px] leading-relaxed text-gray-400">
-            Uploads go directly to Cloudinary using a short-lived server
-            signature. The API secret never reaches this page.
+            GitHub credentials stay on the server. The release is not made
+            active unless the APK upload and release publication succeed.
           </p>
         </form>
 
@@ -799,6 +1020,11 @@ export default function AdminAppUpdates() {
                             Mandatory
                           </span>
                         )}
+                        {release.updateNotificationsEnabled === false && (
+                          <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-bold text-gray-500">
+                            Notifications off
+                          </span>
+                        )}
                       </div>
                       <p className="mt-2 text-xs text-gray-500">
                         Minimum supported: {release.minimumVersion} · build{" "}
@@ -808,6 +1034,14 @@ export default function AdminAppUpdates() {
                         {formatBytes(release.fileSize)} ·{" "}
                         {new Date(release.releaseDate).toLocaleDateString()}
                       </p>
+                      {release.apkFileName && (
+                        <p className="mt-1 truncate text-xs text-gray-400">
+                          {release.apkFileName}
+                          {release.githubTagName
+                            ? ` · ${release.githubTagName}`
+                            : ""}
+                        </p>
+                      )}
                       {release.updateMessage && (
                         <p className="mt-3 text-xs leading-relaxed text-gray-600">
                           {release.updateMessage}
@@ -898,8 +1132,11 @@ export default function AdminAppUpdates() {
                 <X size={18} />
               </button>
             </div>
-            {releaseFields(editFields, (key, value) =>
-              setEditFields((current) => ({ ...current, [key]: value })),
+            {releaseFields(
+              editFields,
+              (key, value) =>
+                setEditFields((current) => ({ ...current, [key]: value })),
+              Boolean(editing.githubReleaseId),
             )}
             <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
               <button

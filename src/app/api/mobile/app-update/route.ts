@@ -14,12 +14,15 @@ export async function GET(request: Request) {
     await connectDB();
     const release = await AppVersion.findOne({ platform, isActive: true })
       .select(
-        "latestVersion latestBuildNumber minimumVersion minimumBuildNumber forceUpdate updateMessage apkUrl fileSize sha256 releaseNotes releaseDate",
+        "latestVersion latestBuildNumber minimumVersion minimumBuildNumber forceUpdate updateNotificationsEnabled updateMessage apkUrl fileSize sha256 releaseNotes releaseDate githubAssetId",
       )
       .lean();
 
-    if (!release) {
-      return NextResponse.json({ available: false }, { status: 200 });
+    if (!release || release.updateNotificationsEnabled === false) {
+      return NextResponse.json(
+        { available: false },
+        { status: 200, headers: { "Cache-Control": "public, max-age=60" } },
+      );
     }
 
     return NextResponse.json(
@@ -30,14 +33,17 @@ export async function GET(request: Request) {
         minimumVersion: release.minimumVersion,
         minimumBuildNumber: release.minimumBuildNumber,
         forceUpdate: release.forceUpdate,
+        updateNotificationsEnabled: release.updateNotificationsEnabled !== false,
         updateMessage: release.updateMessage,
-        apkUrl: release.apkUrl,
+        apkUrl: release.githubAssetId
+          ? `/api/mobile/app-update/download?build=${release.latestBuildNumber}`
+          : release.apkUrl,
         fileSize: release.fileSize,
         sha256: release.sha256,
         releaseNotes: release.releaseNotes,
         releaseDate: release.releaseDate,
       },
-      { status: 200 },
+      { status: 200, headers: { "Cache-Control": "public, max-age=60" } },
     );
   } catch (error) {
     console.error("Mobile app update check failed:", error);

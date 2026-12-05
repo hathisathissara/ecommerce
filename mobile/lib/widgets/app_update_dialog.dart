@@ -112,6 +112,14 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  Text(
+                    'Current version ${widget.update.currentVersion}',
+                    style: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.5),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ],
               ),
             ),

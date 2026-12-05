@@ -14,6 +14,7 @@ typedef PackageInfoLoader = Future<PackageInfo> Function();
 typedef TempDirectoryLoader = Future<Directory> Function();
 
 class AppUpdateInfo {
+  final String currentVersion;
   final String latestVersion;
   final int latestBuildNumber;
   final String minimumVersion;
@@ -26,6 +27,7 @@ class AppUpdateInfo {
   final String releaseNotes;
 
   const AppUpdateInfo({
+    required this.currentVersion,
     required this.latestVersion,
     required this.latestBuildNumber,
     required this.minimumVersion,
@@ -38,7 +40,10 @@ class AppUpdateInfo {
     required this.releaseNotes,
   });
 
-  factory AppUpdateInfo.fromJson(Map<String, dynamic> json) {
+  factory AppUpdateInfo.fromJson(
+    Map<String, dynamic> json, {
+    required String currentVersion,
+  }) {
     final latestBuild = json['latestBuildNumber'];
     final minimumBuild = json['minimumBuildNumber'];
     final fileSize = json['fileSize'];
@@ -57,7 +62,8 @@ class AppUpdateInfo {
         checksum is! String ||
         !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(checksum) ||
         uri == null ||
-        uri.scheme != 'https' ||
+        (!uri.hasScheme && uri.hasAuthority) ||
+        (uri.hasScheme && uri.scheme != 'https') ||
         latestBuild < 1 ||
         minimumBuild < 1 ||
         minimumBuild > latestBuild) {
@@ -67,6 +73,7 @@ class AppUpdateInfo {
     }
 
     return AppUpdateInfo(
+      currentVersion: currentVersion,
       latestVersion: json['latestVersion'] as String,
       latestBuildNumber: latestBuild,
       minimumVersion: json['minimumVersion'] as String,
@@ -190,7 +197,10 @@ class AppUpdateManager {
         return const AppUpdateCheckResult();
       }
 
-      final release = AppUpdateInfo.fromJson(decoded);
+      final release = AppUpdateInfo.fromJson(
+        decoded,
+        currentVersion: packageInfo.version,
+      );
       final decision = AppUpdateManager.decide(
         installedBuildNumber: installedBuild,
         release: release,
@@ -263,7 +273,11 @@ class AppUpdateManager {
 
     final partial = File('${destination.path}.part');
     if (await partial.exists()) await partial.delete();
-    final request = http.Request('GET', Uri.parse(release.apkUrl));
+    final downloadUri = Uri.parse(release.apkUrl);
+    final request = http.Request(
+      'GET',
+      downloadUri.hasScheme ? downloadUri : _updateUri.resolveUri(downloadUri),
+    );
     final response = await _client
         .send(request)
         .timeout(const Duration(seconds: 30));

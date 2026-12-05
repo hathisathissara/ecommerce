@@ -100,6 +100,10 @@ CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 
+# GitHub Releases for Android app updates
+GITHUB_REPOSITORY=owner/repository
+GITHUB_TOKEN=github_fine_grained_token
+
 # Email Configuration (from your Gmail)
 EMAIL_USER="[EMAIL_ADDRESS]"
 EMAIL_PASS="[APP PASSWORD]"
@@ -202,6 +206,90 @@ ecommerce/
 
 ---
 
+## Android app updates (GitHub Releases)
+
+The existing Admin → App updates page publishes APKs as GitHub Releases and
+stores active version/update policy metadata in MongoDB. Configure
+`GITHUB_REPOSITORY` as `owner/repository` and `GITHUB_TOKEN` as a server-only
+fine-grained token with **Contents: read and write** permission for that
+repository. Do not use a `NEXT_PUBLIC_` prefix for the token. Public and private
+repositories are supported; mobile clients never receive the GitHub token or
+repository path.
+
+The admin can upload an APK from the page (the backend creates a draft, streams
+the file, verifies its SHA-256, publishes the release, then activates it) or
+synchronize a published stable GitHub release containing an APK. APKs are
+staged as 4 MiB chunks in MongoDB and expire after 24 hours if publishing does
+not complete; allow temporary MongoDB storage for the APK size being uploaded.
+Each APK is limited to GitHub's 2 GiB release-asset limit.
+
+The mobile app checks its build number against the active release on startup
+and, while it remains open, at most every six hours when resumed. Optional
+update dismissals are saved on-device for that build; mandatory updates cannot
+be dismissed. The app downloads through the mobile endpoint, verifies the
+server-computed SHA-256 and Android package/signing certificate, and then opens
+Android's package installer.
+
+### App update API
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /api/admin/app-releases` | Admin | List release history and active release |
+| `POST /api/admin/app-releases/upload-session` | Admin | Create a temporary APK upload session |
+| `PUT /api/admin/app-releases/upload-session/:id/:index` | Admin | Upload one 4 MiB APK chunk |
+| `POST /api/admin/app-releases` | Admin | Publish an uploaded APK; body contains `uploadId` and release `metadata` |
+| `GET /api/admin/app-releases/github` | Admin | List published, non-prerelease GitHub releases with APK assets |
+| `POST /api/admin/app-releases/github` | Admin | Synchronize and activate a selected release/asset |
+| `PUT /api/admin/app-releases/:id` | Admin | Update release policy, minimum build, force-update and notification settings |
+| `PATCH /api/admin/app-releases/:id` | Admin | Activate or deactivate a stored release |
+| `DELETE /api/admin/app-releases/:id` | Admin | Delete an inactive release (also deletes its GitHub release) |
+| `GET /api/mobile/app-update?platform=android` | Public | Return only active release data required by the app |
+| `GET /api/mobile/app-update/download?build=:buildNumber` | Public | Download the active APK via a short-lived GitHub asset redirect |
+
+Admin endpoints use the existing admin JWT middleware. The public mobile API
+returns `available: false` when notifications are disabled or there is no
+active release. `minimumBuildNumber` makes older builds mandatory to update;
+`forceUpdate` makes every build older than the active build mandatory.
+
+`POST /api/admin/app-releases` accepts JSON containing `uploadId` and
+`metadata` (`platform`, `latestVersion`, `latestBuildNumber`, `minimumVersion`,
+`minimumBuildNumber`, `forceUpdate`, `updateNotificationsEnabled`,
+`updateMessage`, and `releaseNotes`). The GitHub sync POST accepts `releaseId`,
+`assetId`, and the same metadata. Upload chunk requests carry raw bytes and
+return a JSON success/error response. The public update response contains only
+the active version/build, minimum version/build, update flags/message, notes,
+publication date, APK size/checksum, and a backend download path.
+
+MongoDB `AppVersion` retains legacy Cloudinary history and adds GitHub release
+and asset IDs, tag/file names, and the notification-enabled setting. Temporary
+`AppReleaseUpload` and `AppReleaseUploadChunk` collections hold staged APK
+chunks with 24-hour TTL indexes; successful publishing removes them.
+
+### Testing optional and mandatory updates
+
+1. Build a signed APK with a higher Android build number than every stored
+   release. In Admin → App updates, set a version/tag, build number, minimum
+   supported build, release notes, and upload the APK. Confirm it appears as an
+   active GitHub Release and in release history.
+2. With `forceUpdate` off and the minimum build at or below the installed
+   build, launch the Android app. It should show **Update available** with
+   **Update now** and **Later**. Dismiss and relaunch; the same optional build
+   should stay dismissed. A higher build should be announced.
+3. Set the minimum build above the installed build, or enable `forceUpdate`,
+   then launch the app. It should show **Update required**, hide **Later**, and
+   block dismissal/back navigation.
+4. Install the latest build and launch again; the app should not show an update.
+   Verify notification-off behavior by editing the active release and disabling
+   update notifications.
+5. To test GitHub synchronization, publish a stable release with an APK on
+   GitHub, check it from the admin page, and synchronize the selected asset.
+
+The Flutter update flow uses packages already present in `mobile/pubspec.yaml`
+(`http`, `crypto`, `package_info_plus`, `path_provider`, and
+`shared_preferences`); no additional Flutter package is required.
+
+---
+
 ## 📦 Available Scripts
 
 ```bash
@@ -255,11 +343,11 @@ All product images, category images, brand logos, banner images, and bank transf
 
 ## 📲 Direct Android APK updates
 
-The Android app checks the public `GET /api/mobile/app-update` endpoint after startup. Admin release and upload-signature endpoints use the existing admin authentication middleware. APKs upload directly to Cloudinary as unique `raw` assets in `app-releases`; the API secret stays on the server. The app verifies the download size and SHA-256, then checks the APK package name and signing certificate before opening Android's installer. Installation always requires Android's user confirmation; silent installation and Google Play are not used.
+The Android app checks the public `GET /api/mobile/app-update` endpoint after startup. All release management routes use the existing admin authentication middleware. APKs are published as GitHub Release assets; the GitHub token stays on the server. The app verifies the download size and SHA-256, then checks the APK package name and signing certificate before opening Android's installer. Installation always requires Android's user confirmation; silent installation and Google Play are not used.
 
 ### Configuration and signing
 
-The server reuses the existing `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` variables, plus the existing MongoDB and admin-authentication configuration. No additional backend or Cloudinary credentials are needed. Deploy the API changes to the same backend used by the app before publishing an APK.
+Configure `GITHUB_REPOSITORY=owner/repository` and a server-only `GITHUB_TOKEN` with Contents read/write permission for that repository, in addition to the existing MongoDB and admin-authentication configuration. APK uploads are staged in MongoDB in 4 MiB chunks to work around serverless request-body limits. Allow temporary database storage equal to the APK size. The publish route has a 300-second execution limit; large or slow transfers may require a deployment plan/runtime with sufficient function duration.
 
 The Android application ID remains `com.example.ecommerce_app`. Create a dedicated release key once, store it securely outside the repository, and keep a protected backup. For example, from PowerShell:
 
@@ -283,7 +371,7 @@ The output is `mobile/build/app/outputs/flutter-apk/app-release.apk`. Release bu
 
 ### Publishing and user update flow
 
-1. Deploy the backend and web dashboard with the existing Cloudinary credentials configured.
+1. Deploy the backend and web dashboard with the GitHub repository/token and MongoDB storage configured.
 2. Sign in to the admin dashboard and open **App Updates**.
 3. Enter the APK's version/build, minimum supported version/build, update message, and release notes; choose the APK and publish. The dashboard validates the APK archive, displays upload progress, and activates the new release. Previous releases remain available to activate or delete.
 4. On Android, users receive an optional dialog when a higher build is published. A forced update or installed build below the minimum build blocks the app until the user completes the update. The APK downloads to app cache and is discarded/re-downloaded if interrupted or invalid.
