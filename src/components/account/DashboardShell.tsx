@@ -248,7 +248,15 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
 
-      <div className="mt-5 border-t border-black/5 pt-4">
+      <div className="mt-5 space-y-1 border-t border-black/5 pt-4">
+        <Link
+          href="/"
+          onClick={() => setDrawerOpen(false)}
+          className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-100/80 hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-black/10"
+        >
+          <House className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
+          <span>Back to Home</span>
+        </Link>
         <button
           type="button"
           onClick={handleLogout}
@@ -265,21 +273,31 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
     <div className="mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-5 lg:px-8 lg:py-8">
       <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-8 xl:gap-10">
         <aside className="hidden lg:block">
-          <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-3xl border border-black/5 bg-white/70 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] backdrop-blur-xl">
+          <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto rounded-3xl border border-black/5 bg-white/70 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] backdrop-blur-xl">
             {navContent}
           </div>
         </aside>
 
         <div className="min-w-0">
           <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-white/80 text-gray-900 backdrop-blur-xl transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-black/10"
-              aria-label="Open dashboard menu"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-white/80 text-gray-900 backdrop-blur-xl transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-black/10"
+                aria-label="Open dashboard menu"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <Link
+                href="/"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-black/10 bg-white/80 px-3 text-xs font-bold text-gray-700 backdrop-blur-xl transition hover:bg-white hover:text-black"
+                aria-label="Back to Home"
+              >
+                <House className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Home</span>
+              </Link>
+            </div>
             <div className="min-w-0 text-center">
               <p className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
                 My Account
@@ -310,7 +328,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               <ChevronRight className="h-3.5 w-3.5 text-gray-300" aria-hidden="true" />
               <span className="truncate font-bold text-gray-900">{activeLabel}</span>
             </nav>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <Link
                 href="/products"
                 className="text-xs font-bold text-gray-500 transition hover:text-black"
@@ -319,10 +337,10 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               </Link>
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-black/10 bg-white/70 text-gray-700 transition hover:bg-white hover:text-black"
-                aria-label="Back to store home"
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-black/10 bg-white/80 px-3.5 text-xs font-bold text-gray-800 transition hover:border-black hover:bg-black hover:text-white"
               >
-                <House className="h-4 w-4" aria-hidden="true" />
+                <House className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back to Home</span>
               </Link>
             </div>
           </div>

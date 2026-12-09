@@ -154,7 +154,8 @@ export default function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
           <input
             id="search-overlay-input"
             ref={inputRef}
-            type="search"
+            type="text"
+            enterKeyHint="search"
             value={query}
             onChange={(event) => handleInputChange(event.target.value)}
             placeholder="Search products by name…"
@@ -174,10 +175,10 @@ export default function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
           <button
             type="submit"
             disabled={!query.trim()}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-neutral-950 px-3 text-[10px] font-bold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-neutral-950 text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Search"
           >
-            <span className="hidden sm:inline">Search</span>
-            <ArrowRight size={14} />
+            <Search size={16} aria-hidden="true" />
           </button>
           <button
             type="button"

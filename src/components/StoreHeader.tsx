@@ -92,8 +92,10 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
 
   const linkClass = (href: string) => {
     const active = isPrimaryActive(href);
-    return `relative rounded-full px-3 py-2 text-[12px] font-semibold transition-colors duration-200 ${
-      active ? "text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
+    return `relative rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all duration-200 ${
+      active
+        ? "bg-white text-neutral-950 shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+        : "text-neutral-500 hover:text-neutral-950"
     }`;
   };
 
@@ -102,86 +104,93 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
     setMobileSectionOpen(null);
   };
 
+  if (pathname === "/account" || pathname.startsWith("/account/")) {
+    return null;
+  }
+
   return (
     <>
       {settings.freeDeliveryThreshold > 0 && (
-        <div className="bg-neutral-950 px-4 py-2 text-center text-[9px] font-semibold uppercase tracking-[0.17em] text-white sm:text-[10px]">
-          Complimentary delivery on orders over LKR{" "}
-          {settings.freeDeliveryThreshold.toLocaleString()}
+        <div className="bg-neutral-950 px-4 py-1.5 text-center text-[9px] font-medium uppercase tracking-[0.2em] text-neutral-300 sm:text-[10px]">
+          Complimentary delivery on orders over{" "}
+          <span className="font-bold text-white">
+            LKR {settings.freeDeliveryThreshold.toLocaleString()}
+          </span>
         </div>
       )}
 
       <header className="sticky top-0 z-50 print:hidden">
         <div
           className={`border-b transition-all duration-300 ${
-          scrolled
-            ? "border-neutral-200/80 bg-white/95 shadow-[0_8px_24px_rgba(0,0,0,0.045)] backdrop-blur-xl"
-            : "border-neutral-100 bg-white"
+            scrolled
+              ? "border-black/10 bg-white/85 shadow-[0_10px_30px_rgba(0,0,0,0.06)] backdrop-blur-2xl"
+              : "border-black/[0.06] bg-white/95 backdrop-blur-xl"
           }`}
         >
-          <div className="mx-auto flex h-[68px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:h-[76px] lg:px-10">
-          <Link
-            href="/"
-            className="flex min-w-0 shrink-0 items-center gap-2.5"
-            aria-label={`${settings.storeName} home`}
-          >
-            {settings.logo ? (
-              <Image
-                src={settings.logo}
-                alt={settings.storeName}
-                width={176}
-                height={48}
-                priority
-                unoptimized
-                className="h-9 w-auto max-w-[138px] object-contain sm:max-w-[170px]"
-              />
-            ) : (
-              <span className="max-w-[150px] truncate text-[13px] font-black uppercase tracking-[0.16em] text-neutral-950 sm:max-w-[210px] sm:text-sm">
-                {settings.storeName}
-              </span>
-            )}
-          </Link>
+          <div className="mx-auto flex h-[64px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:h-[72px] lg:px-10">
+            <Link
+              href="/"
+              className="flex min-w-0 shrink-0 items-center gap-2.5 transition-opacity hover:opacity-80"
+              aria-label={`${settings.storeName} home`}
+            >
+              {settings.logo ? (
+                <Image
+                  src={settings.logo}
+                  alt={settings.storeName}
+                  width={176}
+                  height={48}
+                  priority
+                  unoptimized
+                  className="h-8 w-auto max-w-[134px] object-contain sm:h-9 sm:max-w-[168px]"
+                />
+              ) : (
+                <span className="max-w-[150px] truncate text-[13px] font-black uppercase tracking-[0.24em] text-neutral-950 sm:max-w-[210px] sm:text-sm">
+                  {settings.storeName}
+                </span>
+              )}
+            </Link>
 
-          <nav
-            ref={catalogRef}
-            className="hidden items-center gap-1 lg:flex"
-            aria-label="Main navigation"
-          >
-            {primaryLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={linkClass(link.href)}
-                aria-current={isPrimaryActive(link.href) ? "page" : undefined}
-                onClick={() => setOpenCatalog(null)}
-              >
-                {link.label}
-                {isPrimaryActive(link.href) && (
-                  <span className="absolute inset-x-3 -bottom-1 h-px bg-neutral-950" />
-                )}
-              </Link>
-            ))}
-
-            {categories.length > 0 && (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-expanded={openCatalog === "categories"}
-                  onClick={() =>
-                    setOpenCatalog((current) =>
-                      current === "categories" ? null : "categories"
-                    )
-                  }
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-2 text-[12px] font-semibold transition-colors ${
-                    pathname === "/products" ? "text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
-                  }`}
+            <nav
+              ref={catalogRef}
+              className="hidden items-center gap-0.5 rounded-full border border-black/[0.06] bg-neutral-100/75 p-1 backdrop-blur-md lg:flex"
+              aria-label="Main navigation"
+            >
+              {primaryLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={linkClass(link.href)}
+                  aria-current={isPrimaryActive(link.href) ? "page" : undefined}
+                  onClick={() => setOpenCatalog(null)}
                 >
-                  Categories
-                  <ChevronDown
-                    size={14}
-                    className={`transition-transform ${openCatalog === "categories" ? "rotate-180" : ""}`}
-                  />
-                </button>
+                  {link.label}
+                </Link>
+              ))}
+
+              {categories.length > 0 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={openCatalog === "categories"}
+                    onClick={() =>
+                      setOpenCatalog((current) =>
+                        current === "categories" ? null : "categories"
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all duration-200 ${
+                      openCatalog === "categories"
+                        ? "bg-white text-neutral-950 shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                        : "text-neutral-500 hover:text-neutral-950"
+                    }`}
+                  >
+                    Categories
+                    <ChevronDown
+                      size={13}
+                      className={`transition-transform duration-200 ${
+                        openCatalog === "categories" ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
                 <AnimatePresence>
                   {openCatalog === "categories" && (
                     <motion.div
@@ -248,12 +257,16 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
                   onClick={() =>
                     setOpenCatalog((current) => (current === "brands" ? null : "brands"))
                   }
-                  className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-[12px] font-semibold text-neutral-500 transition-colors hover:text-neutral-950"
+                  className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all duration-200 ${
+                    openCatalog === "brands"
+                      ? "bg-white text-neutral-950 shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                      : "text-neutral-500 hover:text-neutral-950"
+                  }`}
                 >
                   Brands
                   <ChevronDown
-                    size={14}
-                    className={`transition-transform ${openCatalog === "brands" ? "rotate-180" : ""}`}
+                    size={13}
+                    className={`transition-transform duration-200 ${openCatalog === "brands" ? "rotate-180" : ""}`}
                   />
                 </button>
                 <AnimatePresence>
@@ -287,23 +300,23 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
             )}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-950 sm:w-auto sm:gap-2 sm:px-3"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent text-neutral-700 transition hover:border-black/[0.08] hover:bg-neutral-100/80 hover:text-neutral-950 sm:h-9 sm:w-auto sm:gap-2 sm:border-black/[0.08] sm:bg-neutral-100/70 sm:px-3.5"
               aria-label="Search products"
             >
-              <Search size={19} strokeWidth={1.8} />
-              <span className="hidden text-[11px] font-medium sm:inline">Search</span>
+              <Search size={16} strokeWidth={1.8} />
+              <span className="hidden text-[11px] font-semibold text-neutral-500 sm:inline">Search</span>
             </button>
 
             <Link
               href="/wishlist"
               aria-label={`Wishlist${wishlistCount ? `, ${wishlistCount} items` : ""}`}
-              className="relative hidden h-10 w-10 items-center justify-center rounded-full text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-950 md:inline-flex"
+              className="relative hidden h-9 w-9 items-center justify-center rounded-full text-neutral-600 transition hover:bg-neutral-100/80 hover:text-neutral-950 md:inline-flex"
             >
-              <Heart size={19} strokeWidth={1.8} />
+              <Heart size={18} strokeWidth={1.8} />
               {wishlistCount > 0 && (
                 <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 text-[8px] font-bold text-white">
                   {wishlistCount > 99 ? "99+" : wishlistCount}
@@ -318,13 +331,13 @@ export default function StoreHeader({ settings, categories, brands }: StoreHeade
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 lg:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.08] bg-neutral-100/70 text-neutral-800 transition hover:bg-neutral-200/70 lg:hidden"
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
             >
-              <Menu size={21} strokeWidth={1.8} />
+              <Menu size={18} strokeWidth={1.8} />
             </button>
-            </div>
+          </div>
           </div>
       </div>
 

@@ -5,15 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import Image from "next/image";
-import {
-  Heart,
-  LayoutDashboard,
-  LifeBuoy,
-  LogOut,
-  Settings,
-  ShoppingBag,
-  User,
-} from "lucide-react";
+import { LogOut, User } from "lucide-react";
 
 export default function UserMenu({
   variant = "desktop",
@@ -51,14 +43,7 @@ export default function UserMenu({
     return <div className="h-8 w-8 animate-pulse rounded-full bg-gray-100" />;
   }
 
-  const links = [
-    { href: "/account", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/account/orders", label: "My Orders", icon: ShoppingBag },
-    { href: "/account/wishlist", label: "Wishlist", icon: Heart },
-    { href: "/account/profile", label: "Profile", icon: User },
-    { href: "/account/support", label: "Support", icon: LifeBuoy },
-    { href: "/account/settings", label: "Settings", icon: Settings },
-  ];
+  const links = [{ href: "/account", label: "Profile", icon: User }];
 
   if (!user) {
     if (variant === "mobile") {
@@ -120,10 +105,7 @@ export default function UserMenu({
           </span>
         </div>
         {[
-          { href: "/account", label: "My account", icon: LayoutDashboard },
-          { href: "/account/orders", label: "My orders", icon: ShoppingBag },
-          { href: "/account/profile", label: "Profile", icon: User },
-          { href: "/account/support", label: "Support", icon: LifeBuoy },
+          { href: "/account", label: "Profile", icon: User },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -188,13 +170,6 @@ export default function UserMenu({
           <div className="border-b border-gray-100 px-3 py-2.5">
             <p className="truncate font-bold text-gray-900">{user.name}</p>
             <p className="truncate text-[10px] text-gray-400">{user.email}</p>
-            <Link
-              href="/account"
-              onClick={() => setOpen(false)}
-              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-gray-500 transition hover:text-black"
-            >
-              Open my account
-            </Link>
           </div>
 
           <div className="py-1">

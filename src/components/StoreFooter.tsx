@@ -2,21 +2,23 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ArrowUpRight,
   Banknote,
-  Headset,
   Landmark,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
-  ShieldCheck,
-  Truck,
-  Wallet,
+  Smartphone,
 } from "lucide-react";
 import NewsletterBox from "@/components/NewsletterBox";
 import type { StoreSettings } from "@/types/storefront";
 
-type IconComponent = (props: { size?: number; strokeWidth?: number; className?: string }) => ReactNode;
+type IconComponent = (props: {
+  size?: number;
+  strokeWidth?: number;
+  className?: string;
+}) => ReactNode;
 
 function InstagramIcon() {
   return (
@@ -50,11 +52,9 @@ function FooterLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link
       href={href}
-      className="group inline-flex min-h-8 w-fit items-center text-[12px] leading-5 text-[#A1A1A1] transition duration-200 hover:text-white"
+      className="inline-flex min-h-7 w-fit items-center text-[12px] text-neutral-400 transition-colors duration-200 hover:text-white"
     >
-      <span className="border-b border-transparent pb-px transition duration-200 group-hover:border-[#6A6A6A]">
-        {children}
-      </span>
+      {children}
     </Link>
   );
 }
@@ -74,35 +74,12 @@ function SocialLink({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={label}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#292929] bg-[#141414] text-[#A1A1A1] transition duration-200 hover:-translate-y-0.5 hover:border-[#4A4A4A] hover:text-white"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-neutral-400 transition duration-200 hover:border-white/40 hover:text-white"
     >
       {children}
     </a>
   );
 }
-
-const benefits = [
-  {
-    icon: Truck,
-    title: "Island-wide Delivery",
-    description: "Carefully packed and delivered across Sri Lanka.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Secure Shopping",
-    description: "Trusted checkout and protected customer details.",
-  },
-  {
-    icon: Wallet,
-    title: "Flexible Payments",
-    description: "Cash on delivery and bank transfer available.",
-  },
-  {
-    icon: Headset,
-    title: "Customer Support",
-    description: "Personal assistance when you need it.",
-  },
-];
 
 export default function StoreFooter({ settings }: { settings: StoreSettings }) {
   const whatsappDigits = settings.whatsappNumber.replace(/\D/g, "");
@@ -110,176 +87,167 @@ export default function StoreFooter({ settings }: { settings: StoreSettings }) {
   const socialLinks = [
     { href: settings.instagramUrl, label: "Instagram", icon: InstagramIcon as IconComponent },
     { href: settings.facebookUrl, label: "Facebook", icon: FacebookIcon as IconComponent },
-  ].filter((item): item is { href: string; label: string; icon: IconComponent } => Boolean(item.href));
+  ].filter((item): item is { href: string; label: string; icon: IconComponent } =>
+    Boolean(item.href)
+  );
 
   return (
-    <footer className="print:hidden">
-      <div className="bg-[#0B0B0B] text-white">
-        <div className="mx-auto max-w-[1440px] px-5 pb-24 pt-10 sm:px-8 sm:pb-12 sm:pt-12 lg:px-10 lg:pb-10">
-          <NewsletterBox variant="footer" />
+    <footer className="print:hidden border-t border-white/10 bg-[#0A0A0A] text-white">
+      <div className="mx-auto max-w-[1440px] px-5 pb-24 pt-10 sm:px-8 sm:pb-12 sm:pt-14 lg:px-10 lg:pb-10">
+        <NewsletterBox variant="footer" />
 
-          <section className="border-b border-[#292929] py-8 sm:py-9" aria-label="Store benefits">
-            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4 xl:gap-8">
-              {benefits.map((benefit) => {
-                const Icon = benefit.icon;
+        <div className="grid gap-10 border-b border-white/10 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_0.75fr_0.85fr_1fr] lg:gap-12 lg:py-12">
+          {/* Brand & App Download */}
+          <section className="max-w-sm">
+            <Link
+              href="/"
+              className="inline-flex min-h-9 items-center"
+              aria-label={`${settings.storeName} home`}
+            >
+              {settings.logo ? (
+                <Image
+                  src={settings.logo}
+                  alt={settings.storeName}
+                  width={160}
+                  height={46}
+                  unoptimized
+                  className="h-8 w-auto max-w-[160px] object-contain brightness-0 invert sm:h-9"
+                />
+              ) : (
+                <span className="text-sm font-semibold uppercase tracking-[0.26em] text-white">
+                  {settings.storeName}
+                </span>
+              )}
+            </Link>
+
+            <p className="mt-4 max-w-[290px] text-[12px] leading-6 text-neutral-400">
+              Curated perfumes, beauty essentials and gift-worthy pieces delivered across Sri Lanka.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <Link
+                href="/download"
+                className="group inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-950 transition hover:bg-neutral-200"
+              >
+                <Smartphone size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>Download App</span>
+                <ArrowUpRight
+                  size={13}
+                  strokeWidth={2}
+                  className="transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+
+              {socialLinks.map((social) => {
+                const Icon = social.icon;
                 return (
-                  <div key={benefit.title} className="flex items-start gap-3">
-                    <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#292929] bg-[#141414] text-[#D4D4D4]">
-                      <Icon size={16} strokeWidth={1.5} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-medium tracking-[0.01em] text-white">
-                        {benefit.title}
-                      </p>
-                      <p className="mt-1 text-[11px] leading-5 text-[#A1A1A1]">
-                        {benefit.description}
-                      </p>
-                    </div>
-                  </div>
+                  <SocialLink key={social.label} href={social.href} label={social.label}>
+                    <Icon size={15} strokeWidth={1.5} />
+                  </SocialLink>
                 );
               })}
             </div>
           </section>
 
-          <div className="grid gap-10 border-b border-[#292929] py-10 sm:grid-cols-2 sm:gap-x-10 sm:py-12 lg:grid-cols-[1.2fr_0.75fr_0.9fr_1fr] lg:gap-12">
-            <section className="max-w-sm">
-              <Link href="/" className="inline-flex min-h-10 items-center" aria-label={`${settings.storeName} home`}>
-                {settings.logo ? (
-                  <Image
-                    src={settings.logo}
-                    alt={settings.storeName}
-                    width={180}
-                    height={52}
-                    unoptimized
-                    className="h-9 w-auto max-w-[180px] object-contain brightness-0 invert sm:h-10"
-                  />
-                ) : (
-                  <span className="text-[15px] font-semibold uppercase tracking-[0.24em] text-white">
-                    {settings.storeName}
-                  </span>
-                )}
-              </Link>
-              <p className="mt-5 max-w-[300px] text-[12px] leading-7 text-[#A1A1A1]">
-                Premium imported perfumes and cosmetics delivered across Sri Lanka.
-              </p>
-              <p className="mt-5 text-[10px] font-medium uppercase tracking-[0.2em] text-[#7D7D7D]">
-                The art of everyday luxury
-              </p>
+          {/* Explore */}
+          <section>
+            <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-500">
+              Explore
+            </h2>
+            <nav className="mt-4 flex flex-col items-start gap-2" aria-label="Explore links">
+              <FooterLink href="/">Home</FooterLink>
+              <FooterLink href="/products">Shop All</FooterLink>
+              <FooterLink href="/products?sort=newest">New Arrivals</FooterLink>
+              <FooterLink href="/gift-builder">Gift Builder</FooterLink>
+              <FooterLink href="/download">Mobile App</FooterLink>
+            </nav>
+          </section>
 
-              {socialLinks.length > 0 && (
-                <div className="mt-6 flex items-center gap-3">
-                  {socialLinks.map((social) => {
-                    const Icon = social.icon;
-                    return (
-                      <SocialLink key={social.label} href={social.href} label={social.label}>
-                        <Icon size={15} strokeWidth={1.5} />
-                      </SocialLink>
-                    );
-                  })}
-                </div>
+          {/* Customer Care */}
+          <section>
+            <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-500">
+              Customer Care
+            </h2>
+            <nav className="mt-4 flex flex-col items-start gap-2" aria-label="Customer care links">
+              <FooterLink href="/account">Profile</FooterLink>
+              <FooterLink href="/track-order">Track Order</FooterLink>
+              <FooterLink href="/refund-policy">Returns &amp; Cancellations</FooterLink>
+              <FooterLink href="/support">Support</FooterLink>
+              <FooterLink href="/contact">Contact</FooterLink>
+            </nav>
+          </section>
+
+          {/* Contact */}
+          <section>
+            <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-500">
+              Contact
+            </h2>
+            <div className="mt-4 space-y-3">
+              {settings.contactPhone && (
+                <a
+                  href={`tel:${phoneHref}`}
+                  className="group flex items-center gap-2.5 text-[12px] text-neutral-400 transition hover:text-white"
+                >
+                  <Phone size={14} strokeWidth={1.6} className="shrink-0 text-neutral-500 group-hover:text-neutral-300" />
+                  <span>{settings.contactPhone}</span>
+                </a>
               )}
-            </section>
+              {settings.contactEmail && (
+                <a
+                  href={`mailto:${settings.contactEmail}`}
+                  className="group flex items-center gap-2.5 text-[12px] text-neutral-400 transition hover:text-white"
+                >
+                  <Mail size={14} strokeWidth={1.6} className="shrink-0 text-neutral-500 group-hover:text-neutral-300" />
+                  <span className="break-all">{settings.contactEmail}</span>
+                </a>
+              )}
+              {settings.contactAddress && (
+                <p className="flex items-start gap-2.5 text-[12px] leading-5 text-neutral-400">
+                  <MapPin size={14} strokeWidth={1.6} className="mt-0.5 shrink-0 text-neutral-500" />
+                  <span>{settings.contactAddress}</span>
+                </p>
+              )}
+              {whatsappDigits && (
+                <a
+                  href={`https://wa.me/${whatsappDigits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex h-9 items-center gap-2 rounded-full border border-white/15 px-4 text-[11px] font-medium text-white transition hover:border-white hover:bg-white hover:text-neutral-950"
+                >
+                  <MessageCircle size={14} strokeWidth={1.6} />
+                  <span>WhatsApp Support</span>
+                </a>
+              )}
+            </div>
+          </section>
+        </div>
 
-            <section>
-              <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7D7D7D]">
-                Explore
-              </h2>
-              <nav className="mt-5 flex flex-col items-start gap-2.5" aria-label="Explore links">
-                <FooterLink href="/">Home</FooterLink>
-                <FooterLink href="/products">Shop All Products</FooterLink>
-                <FooterLink href="/gift-builder">Gift Box Builder</FooterLink>
-                <FooterLink href="/products?sort=newest">New Arrivals</FooterLink>
-                <FooterLink href="/download">Download Android App</FooterLink>
-                <FooterLink href="/contact">Contact Us</FooterLink>
-              </nav>
-            </section>
-
-            <section>
-              <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7D7D7D]">
-                Customer Care
-              </h2>
-              <nav className="mt-5 flex flex-col items-start gap-2.5" aria-label="Customer care links">
-                <FooterLink href="/account">My Account</FooterLink>
-                <FooterLink href="/my-orders">My Orders</FooterLink>
-                <FooterLink href="/track-order">Track an Order</FooterLink>
-                <FooterLink href="/refund-policy">Returns &amp; Cancellations</FooterLink>
-                <FooterLink href="/support">Customer Support</FooterLink>
-              </nav>
-            </section>
-
-            <section>
-              <h2 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7D7D7D]">
-                Contact
-              </h2>
-              <div className="mt-5 space-y-4">
-                {settings.contactPhone && (
-                  <a
-                    href={`tel:${phoneHref}`}
-                    className="group flex items-start gap-3 text-[12px] leading-6 text-[#A1A1A1] transition duration-200 hover:text-white"
-                  >
-                    <Phone size={15} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#7D7D7D] transition duration-200 group-hover:text-[#D4D4D4]" />
-                    <span>{settings.contactPhone}</span>
-                  </a>
-                )}
-                {settings.contactEmail && (
-                  <a
-                    href={`mailto:${settings.contactEmail}`}
-                    className="group flex items-start gap-3 text-[12px] leading-6 text-[#A1A1A1] transition duration-200 hover:text-white"
-                  >
-                    <Mail size={15} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#7D7D7D] transition duration-200 group-hover:text-[#D4D4D4]" />
-                    <span className="break-all">{settings.contactEmail}</span>
-                  </a>
-                )}
-                {settings.contactAddress && (
-                  <p className="flex items-start gap-3 text-[12px] leading-6 text-[#A1A1A1]">
-                    <MapPin size={15} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#7D7D7D]" />
-                    <span>{settings.contactAddress}</span>
-                  </p>
-                )}
-                {whatsappDigits && (
-                  <a
-                    href={`https://wa.me/${whatsappDigits}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-2 border border-[#3A3A3A] bg-transparent px-4 text-[11px] font-medium tracking-[0.04em] text-white transition duration-200 hover:border-white hover:bg-white hover:text-[#0B0B0B]"
-                  >
-                    <MessageCircle size={15} strokeWidth={1.5} />
-                    WhatsApp Support
-                  </a>
-                )}
-              </div>
-            </section>
+        {/* Minimal Bottom Bar */}
+        <div className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-neutral-500">
+            <span>© {new Date().getFullYear()} {settings.storeName}</span>
+            <Link href="/privacy-policy" className="transition hover:text-white">
+              Privacy
+            </Link>
+            <Link href="/terms-of-service" className="transition hover:text-white">
+              Terms
+            </Link>
+            <Link href="/refund-policy" className="transition hover:text-white">
+              Returns
+            </Link>
           </div>
 
-          <div className="flex flex-col gap-5 pt-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-col gap-4">
-              <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Legal links">
-                <Link href="/privacy-policy" className="text-[11px] text-[#8A8A8A] transition duration-200 hover:text-white">
-                  Privacy Policy
-                </Link>
-                <Link href="/terms-of-service" className="text-[11px] text-[#8A8A8A] transition duration-200 hover:text-white">
-                  Terms &amp; Conditions
-                </Link>
-                <Link href="/refund-policy" className="text-[11px] text-[#8A8A8A] transition duration-200 hover:text-white">
-                  Returns Policy
-                </Link>
-              </nav>
-              <p className="text-[11px] text-[#6F6F6F]">
-                © {new Date().getFullYear()} {settings.storeName}. All rights reserved.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-[11px] text-[#A1A1A1]">
-              <span className="inline-flex items-center gap-2">
-                <Banknote size={15} strokeWidth={1.5} className="text-[#7D7D7D]" />
-                Cash on Delivery
-              </span>
-              <span className="hidden h-3.5 w-px bg-[#292929] sm:block" aria-hidden="true" />
-              <span className="inline-flex items-center gap-2">
-                <Landmark size={15} strokeWidth={1.5} className="text-[#7D7D7D]" />
-                Bank Transfer
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-neutral-400">
+            <span className="inline-flex items-center gap-1.5">
+              <Banknote size={14} strokeWidth={1.5} className="text-neutral-500" />
+              Cash on Delivery
+            </span>
+            <span className="h-3 w-px bg-white/10" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5">
+              <Landmark size={14} strokeWidth={1.5} className="text-neutral-500" />
+              Bank Transfer
+            </span>
           </div>
         </div>
       </div>
