@@ -10,7 +10,6 @@ import HeroSlider from "@/components/HeroSlider";
 import DragScroll from "@/components/DragScroll";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Smartphone } from "lucide-react";
 
 import Setting from "@/models/Setting";
 import type { Metadata } from "next";
@@ -224,36 +223,6 @@ export default async function StoreHome() {
             {serializedNewArrivals.map((prod: { _id: string; name: string; slug: string; price: number; discountPrice?: number; images: string[]; category?: { name: string } }) => (
               <ProductCard key={prod._id} product={prod} />
             ))}
-          </div>
-        </section>
-
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-3xl bg-neutral-950 px-6 py-9 text-white sm:px-10 sm:py-11">
-            <div
-              className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/[0.07] blur-3xl"
-              aria-hidden="true"
-            />
-            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="max-w-xl">
-                <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-300">
-                  <Smartphone size={15} />
-                  Shop on Android
-                </span>
-                <h2 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">
-                  A little luxury, wherever you go.
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-neutral-300">
-                  Download our Android app for a smooth and convenient shopping experience.
-                </p>
-              </div>
-              <Link
-                href="/download"
-                className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-neutral-950 transition hover:bg-neutral-200"
-              >
-                Get the app
-                <ArrowRight size={16} />
-              </Link>
-            </div>
           </div>
         </section>
 
