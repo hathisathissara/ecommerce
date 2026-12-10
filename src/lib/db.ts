@@ -1,10 +1,35 @@
 // src/lib/db.ts
+import dns from "node:dns";
 import mongoose from "mongoose";
 
 const MONGODB_URI = process.env.MONGODB_URI!;
 
 if (!MONGODB_URI) {
   throw new Error("Please define the MONGODB_URI environment variable inside .env.local");
+}
+
+const DNS_FALLBACK_CODES = new Set(["ENOTFOUND", "ETIMEOUT", "ESERVFAIL", "ECONNREFUSED", "EREFUSED"]);
+
+async function connectWithDnsFallback(opts: mongoose.ConnectOptions) {
+  dns.setDefaultResultOrder?.("ipv4first");
+
+  try {
+    return await mongoose.connect(MONGODB_URI, opts);
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException | undefined;
+    const isSrvLookupFailure =
+      MONGODB_URI.startsWith("mongodb+srv://") &&
+      (DNS_FALLBACK_CODES.has(err?.code || "") ||
+        (err?.message || "").includes("querySrv"));
+
+    if (!isSrvLookupFailure) {
+      throw error;
+    }
+
+    // Home/router DNS on Windows often drops SRV/TXT queries; retry via public resolvers.
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+    return await mongoose.connect(MONGODB_URI, opts);
+  }
 }
 
 let cached = (global as any).mongoose;
@@ -41,8 +66,8 @@ async function connectDB() {
       bufferCommands: false,
     };
 
-    cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {
-      return mongoose;
+    cached.promise = connectWithDnsFallback(opts).then((mongooseInstance) => {
+      return mongooseInstance;
     });
   }
 
