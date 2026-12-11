@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -188,8 +189,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       extendBody: true,
+      extendBodyBehindAppBar: _currentIndex == 4,
       appBar: AppBar(
-        backgroundColor: Colors.white.withValues(alpha: 0.88),
+        backgroundColor: _currentIndex == 4
+            ? Colors.transparent
+            : Colors.white.withValues(alpha: 0.88),
+        foregroundColor: _currentIndex == 4 ? Colors.white : Colors.black,
+        systemOverlayStyle: _currentIndex == 4
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
         surfaceTintColor: Colors.transparent,
         titleSpacing: showTitleHeader ? NavigationToolbar.kMiddleSpacing : 16,
         centerTitle: showTitleHeader,
