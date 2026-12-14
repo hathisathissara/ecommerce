@@ -17,15 +17,15 @@ A full-stack e-commerce application for the Lumos Store brand. The project combi
 
 - [Project Overview](#project-overview)
 - [Features](#features)
-  - [Storefront](#storefront)
-  - [Accounts and Authentication](#accounts-and-authentication)
+  - [Customer Storefront](#customer-storefront)
+  - [Authentication](#authentication)
   - [Admin Dashboard](#admin-dashboard)
-  - [Operations and Integrations](#operations-and-integrations)
+  - [Other Features](#other-features)
 - [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
+- [Installation and Setup](#installation-and-setup)
 - [Environment Variables](#environment-variables)
-- [API Reference](#api-reference)
+- [API Documentation](#api-documentation)
 - [Database](#database)
 - [Deployment](#deployment)
 - [Security](#security)
@@ -64,32 +64,32 @@ flowchart LR
 
 ## Features
 
-### Storefront
+### Customer Storefront
 
 | Area | What is implemented |
 |---|---|
 | Homepage | Dynamic hero banner slider, active categories, featured brands, flash offers, best sellers, new arrivals, customer testimonials from reviews rated 4+, and the footer newsletter form. |
-| Catalog | Product grid with category, brand, search, availability, price, and flash-deal filters; price, name, newest, and best-selling sorting; responsive filter sidebar and mobile filter bar. |
-| Product detail | Image gallery with thumbnail selection, size/color variant selection, variant-specific pricing and stock, quantity selector, wishlist toggle, related products, and tabs for description, specifications, shipping, and reviews. |
-| Reviews | Public review listing per product and submission form with 1–5 star ratings. |
-| Cart | Slide-out cart drawer, quantity controls, free-delivery progress indicator, and server-synced cart for signed-in customers. |
-| Wishlist | Persistent wishlist backed by the API for signed-in customers, with header count badge. |
-| Checkout | Guest or signed-in checkout, saved-address autofill, coupon validation, delivery fee and free-delivery threshold from site settings, Cash on Delivery, Bank Transfer with slip upload (see [Known limitations](#known-limitations)), and order confirmation. |
-| Gift builder | Dedicated gift-builder page for `isGiftItem` products and curated gift boxes; custom gift items can be added to the cart and checked out. |
-| Order tracking | Look up an order by order number; signed-in customers are identified by session, guests verify with the checkout phone number. Status timeline and cancellation eligibility are returned. |
-| Cancellations | Direct online cancellation for eligible Cash on Delivery or unpaid Bank Transfer orders, approval requests for paid bank transfers, and a WhatsApp cancellation assistant that prepares a message for the seller. |
-| Account area | Profile, saved address, order history, order detail, wishlist, support, and password settings. |
-| Support and policies | Contact form, WhatsApp support card, order-cancellation assistant, support page, privacy policy, refund policy, and terms of service. |
-| Newsletter | Subscribe and unsubscribe endpoints with duplicate handling. |
-| App download | Public `/download` page that resolves the active Android release from the app-update API. |
+| Product browsing & details | Catalog at `/products` with category, brand, search, availability, price, gift, and flash-deal filters; price, name, newest, and best-selling sorting. Detail pages (`/products/[slug]`) include image gallery, size/color variants, variant-specific pricing/stock, quantity selector, wishlist toggle, related products, and description/specifications/shipping/reviews tabs. |
+| Categories & Brands | Category and brand carousels on the homepage linking into filtered `/products` views. |
+| Product search & filtering | Live search overlay (`/api/products/search`) plus responsive filter bar and sidebar. |
+| Flash Offers, Best Sellers & New Arrivals | Dedicated homepage sections and `/products` query filters/sorts (`?filter=flash-deals`, `?sort=best-selling`, `?sort=newest`). |
+| Shopping Cart | Slide-out cart drawer and `/cart` page with quantity controls, free-delivery progress indicator, local persistence for guests, and server-synced cart for signed-in customers. |
+| Guest & Authenticated Checkout | Three-step checkout (`/checkout`) with saved-address autofill, `localStorage` draft persistence, Cash on Delivery, Bank Transfer with slip upload (see [Known limitations](#known-limitations)), and order confirmation (`/checkout/success`). |
+| Promo Code System | Coupon validation via `/api/coupons/validate` supporting percentage and fixed discounts with minimum order thresholds. |
+| Delivery Information & Order Placement | Server-validated delivery fee and free-delivery threshold from site settings, atomic stock decrement, and HTML invoice email on placement. |
+| Order History & Details | Authenticated order history (`/account/orders`, `/my-orders` redirect) and public/guest order tracking (`/track-order`) by order number + phone number. |
+| Order Cancellation via WhatsApp | Self-service cancellation for eligible Cash on Delivery or unpaid Bank Transfer orders, approval requests for paid bank transfers, and a WhatsApp cancellation assistant that generates a pre-filled seller message. |
+| Customer Profile & Account | Account area (`/account`) with profile editing, saved delivery addresses, order history, order tracking, wishlist, support, and password settings. |
+| Gift Builder & Wishlist | Custom gift box builder (`/gift-builder`) for `isGiftItem` products and curated `Box` items; persistent wishlist (`/wishlist`, `/account/wishlist`) for signed-in customers. |
+| Support, Policies, Newsletter & App Download | Contact form (`/contact`), support page (`/support`), privacy/refund/terms pages, newsletter subscribe/unsubscribe (`/unsubscribe`), and public Android APK download page (`/download`). |
 
-### Accounts and Authentication
+### Authentication
 
-- Email/password registration and login with bcrypt password hashing.
-- Google OAuth sign-in for the web storefront (`/api/auth/google` → `/api/auth/google/callback`).
-- Stateless JWT sessions valid for 30 days, delivered as an `httpOnly` cookie on web and as a Bearer token for mobile clients.
+- Email/password registration (`/signup`) and login (`/login`) with bcrypt password hashing.
+- Google OAuth 2.0 sign-in (`/api/auth/google` → `/api/auth/google/callback`).
+- Stateless JWT sessions valid for 30 days, delivered as an `httpOnly` cookie on web (`customer_token`) and as a Bearer token for mobile clients.
 - Session revocation after a password change through the `passwordChangedAt` timestamp.
-- Password recovery with a 6-digit email code:
+- Password recovery with a 6-digit email OTP:
 
   1. `POST /api/auth/forgot-password` creates a bcrypt-hashed OTP and emails it.
   2. `POST /api/auth/verify-reset-otp` verifies the code and returns a high-entropy reset token.
@@ -100,35 +100,38 @@ flowchart LR
 
 ### Admin Dashboard
 
-The admin area is guarded by middleware and organized into the following modules:
+The admin area (`/admin`) is guarded by `src/middleware.ts` and organized into the following modules:
 
-| Module | Capabilities |
-|---|---|
-| Dashboard | Store overview and summary metrics. |
-| Products | Create, edit, delete, search, and filter products; manage images, pricing, discounts, stock, low-stock alerts, variants, and gift-item flags. |
-| Categories | CRUD with imagery and active state. |
-| Brands | CRUD with brand imagery and slugs. |
-| Gift boxes | CRUD for curated gift boxes shown in the gift builder. |
-| Banners | CRUD for homepage hero banners with links and active state. |
-| Orders | Filter and inspect orders; update order status and payment status; approve or reject cancellation requests; mark refunds; view bank slips. |
-| Coupons | CRUD for percentage or fixed discounts with minimum order amounts, activation, and one-time-use validation. |
-| Reviews | Review moderation with delete. |
-| Messages | Contact-form inbox with delete. |
-| Subscribers | Newsletter list, add, and delete. |
-| App updates | Upload APKs in chunks or import GitHub Releases, configure version/build thresholds, force-update policy, release notes, SHA-256 checksum, and activation. |
-| Site settings | Store identity, contact details, WhatsApp number, bank transfer details, delivery charge, free-delivery threshold, logo, and favicon. |
-| Upload | Cloudinary image upload with automatic WebP conversion. |
+| Module | Route(s) | Capabilities |
+|---|---|---|
+| Dashboard Overview | `/admin` | Store summary metrics, order status counts, non-cancelled revenue, 7-day trend, recent orders, low-stock and out-of-stock alerts, and top products. |
+| Product & Inventory Management | `/admin/products`, `/admin/products/new`, `/admin/products/[id]/edit` | Create, edit, delete, search, and filter products; manage images, pricing, discounts, stock, low-stock thresholds, barcodes, variants, and gift-item flags. |
+| Category Management | `/admin/categories` | CRUD with imagery, slugs, and active state. |
+| Brand Management | `/admin/brands` | CRUD with brand imagery and slugs. |
+| Gift Box Management | `/admin/boxes` | CRUD for curated gift boxes shown in the gift builder. |
+| Banner Management | `/admin/banners` | CRUD for homepage hero banners with links and active state. |
+| Order & Invoice Management | `/admin/orders`, `/admin/orders/[id]` | Filter and inspect orders; update order status and payment status; approve or reject cancellation requests; mark refunds; view bank slips; print order invoices. |
+| Coupon Management | `/admin/coupons` | CRUD for percentage or fixed discounts with minimum order amounts and activation state. |
+| Review & Contact Moderation | `/admin/reviews`, `/admin/contact` | Review moderation and contact-form inbox management. |
+| Newsletter Management | `/admin/newsletter` | Subscriber list, manual add, broadcast, and delete. |
+| App Updates & GitHub Releases | `/admin/app-updates` | Upload Android APKs in chunks or import GitHub Releases, configure version/build thresholds, force-update policy, release notes, SHA-256 checksum, and activation. |
+| Site Settings | `/admin/settings` | Store identity, contact details, WhatsApp number, bank transfer details, delivery charge, free-delivery threshold, logo, and favicon. |
+| Media Upload | `/api/admin/upload`, `/admin/upload` | Cloudinary image upload with automatic WebP conversion. |
 
-Admin access uses a separate `admin_token` cookie. An optional `ADMIN_SECRET_KEY` gate adds a secret access pass before the login page can be reached.
+> **Note:** There are no separate `/admin/customers` or `/admin/inventory` routes; inventory fields are managed per product with low-stock/out-of-stock alerts on `/admin`.
 
-### Operations and Integrations
+Admin access uses a separate `admin_token` cookie. An optional `ADMIN_SECRET_KEY` gate adds a secret access pass before `/admin/login` can be reached.
 
-- **Order email:** an HTML invoice is sent to the customer and a copy is sent to the store inbox when checkout succeeds; failures are logged without failing the order.
-- **Password-reset email:** Resend is used when `RESEND_API_KEY` is configured, otherwise the Gmail SMTP transport (`EMAIL_USER` / `EMAIL_PASS`) is used.
-- **Media:** product, banner, brand, box, logo, and bank-slip images are uploaded to Cloudinary and converted to WebP.
-- **Mobile releases:** active Android releases are served through `/api/mobile/app-update`, with APK downloads proxied through `/api/mobile/app-update/download`.
-- **SEO:** dynamic sitemap for products, categories, and brands; `robots.txt` route; Open Graph and Twitter metadata; Cloudinary is allow-listed for `next/image`.
-- **Database resilience:** the Mongoose connection is cached per process, validates the socket with periodic pings, and retries Atlas SRV connections through a public DNS fallback.
+### Other Features
+
+- **WhatsApp Integration:** Floating WhatsApp button, support page link, and pre-filled WhatsApp order cancellation assistant backed by `Setting.whatsappNumber`.
+- **Cloudinary Image Management:** Product, banner, brand, box, logo, and bank-slip images are uploaded to Cloudinary and converted to WebP (`next.config.ts` allow-lists `res.cloudinary.com`).
+- **MongoDB Database Integration:** Mongoose connection cached per process with 5-second health pings and public/OS DNS fallback for `mongodb+srv://` connections.
+- **Responsive Design:** Mobile-first Tailwind CSS v4 layouts, slide-out drawers, and Framer Motion transitions.
+- **SEO Features:** Dynamic `sitemap.ts` for products, categories, and brands; `robots.ts` disallowing private/admin routes; dynamic Open Graph and Twitter metadata.
+- **Security Features:** `httpOnly` JWT cookies, bcrypt hashing, edge middleware route guards, secret-gated admin login, and rate limiting.
+- **Order & Password-Reset Email:** HTML invoices via Gmail SMTP (`EMAIL_USER` / `EMAIL_PASS`) and password-reset OTPs via Resend (`RESEND_API_KEY`) when configured or Gmail SMTP fallback.
+- **Mobile Releases:** Active Android releases served through `/api/mobile/app-update`, with APK downloads proxied through `/api/mobile/app-update/download`.
 
 ---
 
@@ -221,14 +224,16 @@ E-commerce-Web/
 │   └── middleware.ts              # Admin and account route protection
 ├── next.config.ts                 # Cloudinary remote image pattern
 ├── components.json                # shadcn configuration
+├── SECURITY.md                    # Security policy
 ├── vercel.json                    # Deployment ignore rule
+├── .vercelignore
 ├── package.json
 └── tsconfig.json
 ```
 
 ---
 
-## Getting Started
+## Installation and Setup
 
 ### Prerequisites
 
@@ -238,14 +243,20 @@ E-commerce-Web/
 - Gmail account with an app password for order invoices; optional Resend API key for password-reset mail.
 - Optional: Google OAuth client, GitHub token and repository for mobile release management.
 
-### 1. Install dependencies
+### 1. Clone the repository
 
 ```bash
+git clone <repository-url>
 cd E-commerce-Web
+```
+
+### 2. Install dependencies
+
+```bash
 npm install
 ```
 
-### 2. Create the environment file
+### 3. Create the environment file
 
 Create `.env.local` in the project root. No example env file is committed, and `.env*` is ignored by Git. Populate the variables described in [Environment Variables](#environment-variables). At minimum:
 
@@ -256,7 +267,7 @@ ADMIN_SECRET_KEY=...
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
 ```
 
-### 3. Run the development server
+### 4. Run the development server
 
 ```bash
 npm run dev
@@ -264,7 +275,7 @@ npm run dev
 
 The storefront runs at `http://localhost:3000`, the admin area at `http://localhost:3000/admin`, and the API at `http://localhost:3000/api`.
 
-### 4. Bootstrap the first admin account
+### 5. Bootstrap the first admin account
 
 The first admin is created by `GET /api/admin/setup`, but that route is intentionally locked behind `ADMIN_SECRET_KEY`:
 
@@ -275,7 +286,7 @@ The first admin is created by `GET /api/admin/setup`, but that route is intentio
 
 If `ADMIN_SECRET_KEY` is not set, the setup route is unavailable; create the initial admin record directly in MongoDB instead.
 
-### 5. Configure the store
+### 6. Configure the store
 
 Sign in to `/admin` and configure:
 
@@ -283,14 +294,14 @@ Sign in to `/admin` and configure:
 - **Catalog:** categories, brands, products, gift boxes, and banners.
 - **App updates:** only if you publish the Android client from this deployment.
 
-### 6. Production build
+### 7. Production build and start server
 
 ```bash
 npm run build
 npm start
 ```
 
-### 7. Lint
+### 8. Lint
 
 ```bash
 npm run lint
@@ -334,7 +345,7 @@ Notes:
 
 ---
 
-## API Reference
+## API Documentation
 
 ### Conventions
 
@@ -482,10 +493,10 @@ Lumos Store targets **MongoDB Atlas** through Mongoose. The connection is initia
 ### Connection behavior (`src/lib/db.ts`)
 
 - Reads `MONGODB_URI` and fails fast if it is missing.
-- For `mongodb+srv://` URIs, uses public DNS resolvers when SRV lookups fail, then falls back to the original resolver list.
-- Caches the connection and reconnect promise on the Node global to survive development reloads.
+- For `mongodb+srv://` URIs, sets public DNS resolvers (`8.8.8.8`, `1.1.1.1`) for SRV lookups, resets Mongoose, and falls back to the initial OS DNS servers if a network/DNS error occurs (including `ENOTFOUND`, `ETIMEOUT`, `ESERVFAIL`, `ECONNREFUSED`, `EREFUSED`, `EAI_AGAIN`).
+- Caches the connection, reconnect promise, and last ping timestamp on the Node global to survive development reloads.
 - Uses a 10-second server-selection and connect timeout, 45-second socket timeout, and 10-second heartbeat.
-- Pings the database every 5 seconds (2.5-second timeout) and drops stale sockets after network changes.
+- Pings the database at most once every 5 seconds (2.5-second timeout) and resets stale sockets after network changes.
 - Invalidates the cached connection on `disconnected`, `close`, and `error` events.
 
 ### Models
@@ -535,7 +546,7 @@ The application is designed for **Vercel** with **MongoDB Atlas** and **Cloudina
 3. Add every required environment variable to the Vercel project for Production, Preview, and Development as appropriate.
 4. Allow Vercel egress in the MongoDB Atlas IP access list, and verify the Atlas cluster is reachable from the deployment region.
 5. Deploy, then open the production URL and confirm the storefront, `/api/settings`, and the admin login page load.
-6. Bootstrap the first admin using the secret-key flow described in [Getting Started](#getting-started), then change the seed password.
+6. Bootstrap the first admin using the secret-key flow described in [Installation and Setup](#installation-and-setup), then change the seed password.
 7. Configure site settings, catalog data, and (if applicable) the Android release.
 8. If Google sign-in is enabled, add `https://<your-domain>/api/auth/google/callback` to the authorized redirect URIs and set `NEXT_PUBLIC_BASE_URL` to the same origin.
 9. Verify email authentication with `npm run email:check-dns` and review [docs/email-delivery.md](docs/email-delivery.md).
