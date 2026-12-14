@@ -115,6 +115,11 @@ EMAIL_PASS="[APP PASSWORD]"
 RESEND_API_KEY=re_your_resend_api_key
 RESEND_FROM_EMAIL="Lumos Store <security@yourdomain.com>"
 
+# Optional email settings
+EMAIL_REPLY_TO="support@yourdomain.com"
+# Timezone used to print the OTP expiry time in password reset emails
+STORE_TIME_ZONE="Asia/Colombo"
+
 # App URL (used for internal API calls)
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
 
@@ -355,6 +360,14 @@ Security properties:
 - Configure `RESEND_API_KEY` + `RESEND_FROM_EMAIL` (preferred) or the existing
   `EMAIL_USER`/`EMAIL_PASS` Gmail SMTP credentials. Passwords are at least 8
   characters and must contain uppercase, lowercase and a number.
+
+The reset email uses the subject `Your Lumos Store Password Reset Verification
+Code`, shows one 6-digit code as plain selectable text in both the HTML and
+plain-text parts, and states the real expiry timestamp persisted with the OTP.
+Gmail's native "Copy code" action is controlled by Gmail's own detection: the
+template makes the code easy to detect but does not (and cannot) force the button
+to appear. See [`docs/email-delivery.md`](docs/email-delivery.md) for SPF, DKIM
+and DMARC setup and verification (`npm run email:check-dns -- yourdomain.com`).
 
 No manual migration is required. On first use Mongoose creates the new
 `passwordresets` collection with a unique `email` index and a TTL index on

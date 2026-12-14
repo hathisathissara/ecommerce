@@ -2,6 +2,7 @@
 import nodemailer from "nodemailer";
 import Setting from "@/models/Setting";
 import connectDB from "@/lib/db";
+import { OTP_TTL_MS } from "@/lib/passwordReset";
 
 // Creating Gmail SMTP Config
 const transporter = nodemailer.createTransport({
@@ -212,7 +213,7 @@ export async function sendOrderEmail(order: OrderData) {
 /* -------------------------------------------------------------------------- */
 
 const LUMOS_EMAIL_BRAND = "LUMOS STORE";
-const LUMOS_FROM_FALLBACK = "Lumos Store <onboarding@resend.dev>";
+const STORE_TIME_ZONE = process.env.STORE_TIME_ZONE || "Asia/Colombo";
 
 function escapeHtml(value: string): string {
   return value
@@ -264,24 +265,42 @@ async function sendTransactionalEmail({
   to,
   subject,
   html,
+  text,
 }: {
   to: string;
   subject: string;
   html: string;
+  text?: string;
 }) {
   const resendApiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL || LUMOS_FROM_FALLBACK;
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim();
 
   // Prefer Resend when it is configured; otherwise fall back to the existing
   // Gmail SMTP provider used by order emails.
   if (resendApiKey) {
+    const from = process.env.RESEND_FROM_EMAIL?.trim();
+    if (!from) {
+      // Sending from Resend's shared test domain only delivers to the account
+      // owner and is not authenticated for the store's brand, so fail loudly.
+      throw new Error(
+        "RESEND_FROM_EMAIL must be set to a verified sending address when RESEND_API_KEY is configured.",
+      );
+    }
+
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${resendApiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to: [to], subject, html }),
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: [replyTo] } : {}),
+      }),
     });
 
     if (!response.ok) {
@@ -301,40 +320,70 @@ async function sendTransactionalEmail({
     to,
     subject,
     html,
+    ...(text ? { text } : {}),
+    ...(replyTo ? { replyTo } : {}),
   });
+}
+
+/**
+ * Human-readable description of the exact expiry instant stored with the OTP.
+ * The relative part is derived from the timestamp (not a hard-coded duration),
+ * so the email always matches the backend's OTP_TTL_MS configuration.
+ */
+function formatOtpExpiry(expiresAt: Date): string {
+  const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 60000));
+  const minuteLabel = minutes === 1 ? "minute" : "minutes";
+
+  let localTime: string;
+  try {
+    localTime = new Intl.DateTimeFormat("en-US", {
+      timeZone: STORE_TIME_ZONE,
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(expiresAt);
+  } catch {
+    localTime = `${expiresAt.toISOString().slice(11, 16)} UTC`;
+  }
+
+  return `in ${minutes} ${minuteLabel} (at ${localTime})`;
 }
 
 export async function sendPasswordResetOtpEmail({
   to,
   name,
   otp,
-  expiresInMinutes = 5,
+  expiresAt = new Date(Date.now() + OTP_TTL_MS),
 }: {
   to: string;
   name?: string;
   otp: string;
-  expiresInMinutes?: number;
+  /** Exact expiry instant already persisted for this OTP. */
+  expiresAt?: Date;
 }) {
-  const safeName = name?.trim() ? escapeHtml(name.trim()) : "there";
+  const displayName = name?.trim() || "there";
+  const safeName = escapeHtml(displayName);
   const safeOtp = escapeHtml(otp);
+  const expiryText = formatOtpExpiry(expiresAt);
 
   const html = lumosEmailShell({
     title: "Reset your password",
     intro: `Hi ${safeName}, we received a request to reset the password for your Lumos Store account.`,
     body: `
-      <div style="margin:28px 0; padding:28px 20px; background-color:#0a0a0a; border-radius:16px; text-align:center;">
+      <div style="margin:28px 0 0 0; padding:28px 20px; background-color:#0a0a0a; border-radius:16px; text-align:center;">
         <div style="font-size:10px; font-weight:700; letter-spacing:3px; color:#a1a1aa; text-transform:uppercase;">Verification code</div>
-        <div style="margin-top:12px; font-family:'Courier New', Courier, monospace; font-size:40px; line-height:1; font-weight:800; letter-spacing:12px; color:#ffffff; padding-left:12px;">${safeOtp}</div>
+        <div style="margin-top:14px; font-family:'Courier New', Courier, monospace; font-size:42px; line-height:1.1; font-weight:800; letter-spacing:10px; text-indent:10px; color:#ffffff; white-space:nowrap;">${safeOtp}</div>
       </div>
-      <p style="margin:0 0 18px 0; font-size:14px; line-height:1.7; color:#52525b;">
-        Enter this code on the password reset screen. It expires in
-        <strong style="color:#0a0a0a;">${expiresInMinutes} minutes</strong> and can be used only once.
+      <p style="margin:22px 0 0 0; font-size:15px; line-height:1.7; color:#3f3f46;">
+        Use this verification code to reset your Lumos Store password.
       </p>
-      <div style="padding:16px 18px; background-color:#fafafa; border:1px solid #e4e4e7; border-left:3px solid #0a0a0a; border-radius:10px;">
+      <p style="margin:8px 0 0 0; font-size:13px; line-height:1.7; color:#71717a;">
+        This code expires ${expiryText} and can be used only once.
+      </p>
+      <div style="margin-top:24px; padding:16px 18px; background-color:#fafafa; border:1px solid #e4e4e7; border-left:3px solid #0a0a0a; border-radius:10px;">
         <p style="margin:0; font-size:12px; line-height:1.7; color:#3f3f46;">
-          <strong style="color:#0a0a0a;">Didn't request this?</strong>
-          If you did not request a password reset, ignore this email. Your password will not change.
-          If you are concerned about your account, contact Lumos Store support immediately.
+          <strong style="color:#0a0a0a;">If you did not request this password reset, please ignore this email.</strong>
+          Your password will not change.
         </p>
       </div>
       <p style="margin:20px 0 0 0; font-size:12px; line-height:1.7; color:#71717a;">
@@ -343,10 +392,34 @@ export async function sendPasswordResetOtpEmail({
     `,
   });
 
+  const text = [
+    LUMOS_EMAIL_BRAND,
+    "Reset your password",
+    "",
+    `Hi ${displayName}, we received a request to reset the password for your Lumos Store account.`,
+    "",
+    "Verification code",
+    "",
+    otp,
+    "",
+    "Use this verification code to reset your Lumos Store password.",
+    "",
+    `This code expires ${expiryText} and can be used only once.`,
+    "",
+    "If you did not request this password reset, please ignore this email.",
+    "Your password will not change.",
+    "",
+    "For your security, never share this code with anyone. Lumos Store will never ask you for your verification code or password.",
+    "",
+    "This is an automated security message from Lumos Store.",
+    `\u00A9 ${new Date().getFullYear()} Lumos Store. All rights reserved.`,
+  ].join("\n");
+
   await sendTransactionalEmail({
     to,
-    subject: "Your Lumos Store verification code",
+    subject: "Your Lumos Store Password Reset Verification Code",
     html,
+    text,
   });
 }
 

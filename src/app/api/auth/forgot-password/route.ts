@@ -138,6 +138,9 @@ export async function POST(req: Request) {
     // previous challenge for this email is replaced, so old OTPs stop working.
     const otp = generateOtp();
     const otpHash = await hashOtp(otp);
+    // One timestamp is used for both persistence and the email, so the message
+    // always states the real expiry of the code it contains.
+    const otpExpiresAt = new Date(now + OTP_TTL_MS);
 
     await PasswordReset.findOneAndUpdate(
       { email },
@@ -145,7 +148,7 @@ export async function POST(req: Request) {
         $set: {
           user: user._id,
           otpHash,
-          otpExpiresAt: new Date(now + OTP_TTL_MS),
+          otpExpiresAt,
           otpAttempts: 0,
           lastOtpSentAt: new Date(now),
           requestCount,
@@ -165,7 +168,7 @@ export async function POST(req: Request) {
         to: email,
         name: user.name,
         otp,
-        expiresInMinutes: Math.round(OTP_TTL_MS / 60000),
+        expiresAt: otpExpiresAt,
       });
     } catch {
       // Deliberately do not log provider responses (they may contain PII) or
