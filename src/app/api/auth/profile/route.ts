@@ -1,8 +1,8 @@
 // src/app/api/auth/profile/route.ts
 import { NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
-import jwt from "jsonwebtoken";
 import connectDB from "@/lib/db";
+import { verifyCustomerToken } from "@/lib/customerSession";
 import User from "@/models/User";
 
 export async function PUT(req: Request) {
@@ -23,7 +23,13 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Unauthorized. Please sign in." }, { status: 401 });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { id: string };
+    const session = await verifyCustomerToken(token);
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized. Please sign in." },
+        { status: 401 }
+      );
+    }
 
     const body = await req.json();
     const { name, phone, address, city, postalCode } = body;
@@ -34,7 +40,7 @@ export async function PUT(req: Request) {
 
     await connectDB();
     const updatedUser = await User.findByIdAndUpdate(
-      decoded.id,
+      session.id,
       {
         $set: {
           name: name.trim(),

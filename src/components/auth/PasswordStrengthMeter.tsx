@@ -7,8 +7,14 @@ import { evaluatePasswordStrength } from "@/lib/password";
 
 const SEGMENTS = 5;
 
-export default function PasswordStrengthMeter({ password }: { password: string }) {
-  const strength = evaluatePasswordStrength(password);
+export default function PasswordStrengthMeter({
+  password,
+  minLength,
+}: {
+  password: string;
+  minLength?: number;
+}) {
+  const strength = evaluatePasswordStrength(password, minLength);
 
   return (
     <div className="mt-3">

@@ -1,9 +1,9 @@
 // src/app/api/orders/track/route.ts
 import { NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
-import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
+import { verifyCustomerToken } from "@/lib/customerSession";
 import Order from "@/models/Order";
 import User from "@/models/User";
 import {
@@ -29,15 +29,8 @@ async function resolveOptionalUser(): Promise<{ id: string; email: string } | nu
 
   if (!token) return null;
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as {
-      id: string;
-      email?: string;
-    };
-    return { id: decoded.id, email: decoded.email || "" };
-  } catch {
-    return null;
-  }
+  const session = await verifyCustomerToken(token);
+  return session ? { id: session.id, email: session.email || "" } : null;
 }
 
 export async function POST(req: Request) {

@@ -1,6 +1,8 @@
 // src/app/api/auth/password/route.ts
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
 import connectDB from "@/lib/db";
 import User from "@/models/User";
 import { getCustomerSession } from "@/lib/customerSession";
@@ -57,9 +59,30 @@ export async function PUT(req: Request) {
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
+    // Sessions/tokens issued before this change are rejected by
+    // `getCustomerSession`. The tab that performed the change receives a fresh
+    // token so it stays signed in.
+    user.passwordChangedAt = new Date();
     await user.save();
 
-    return NextResponse.json({ message: "Password updated successfully." }, { status: 200 });
+    const refreshedToken = jwt.sign(
+      { id: user._id, email: user.email, role: user.role || "customer" },
+      process.env.JWT_SECRET!,
+      { expiresIn: "30d" }
+    );
+    const cookieStore = await cookies();
+    cookieStore.set("customer_token", refreshedToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 30,
+      path: "/",
+    });
+
+    return NextResponse.json({
+      message: "Password updated successfully.",
+      token: refreshedToken,
+    }, { status: 200 });
   } catch (error) {
     console.error("Password Update Error:", error);
     return NextResponse.json({ error: "Failed to update password." }, { status: 500 });

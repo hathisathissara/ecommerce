@@ -167,6 +167,30 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // Password recovery (no session is created until the user signs in again).
+  Future<Map<String, dynamic>> requestPasswordReset(String email) {
+    return ApiService.requestPasswordResetOtp(email: email);
+  }
+
+  Future<Map<String, dynamic>> verifyPasswordResetOtp({
+    required String email,
+    required String otp,
+  }) {
+    return ApiService.verifyPasswordResetOtp(email: email, otp: otp);
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String resetToken,
+    required String password,
+  }) {
+    return ApiService.resetPassword(
+      email: email,
+      resetToken: resetToken,
+      password: password,
+    );
+  }
+
   // Native Google Sign-In
   Future<bool> signInWithGoogle() async {
     _isLoading = true;

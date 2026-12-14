@@ -109,6 +109,12 @@ GITHUB_TOKEN=github_fine_grained_token
 EMAIL_USER="[EMAIL_ADDRESS]"
 EMAIL_PASS="[APP PASSWORD]"
 
+# Password reset email delivery (Resend is preferred when configured;
+# otherwise the Gmail SMTP credentials above are used).
+# RESEND_FROM_EMAIL must be a verified sender/domain in Resend.
+RESEND_API_KEY=re_your_resend_api_key
+RESEND_FROM_EMAIL="Lumos Store <security@yourdomain.com>"
+
 # App URL (used for internal API calls)
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
 
@@ -319,6 +325,41 @@ npm run lint      # Run ESLint
 
 4. **Secure Logout:**
    - Logging out invalidates and clears both `admin_token` and `admin_access_pass`, locking the admin portal once again.
+
+---
+
+## 🔑 Customer Password Reset
+
+The web storefront and Flutter app both use the same password reset API and
+MongoDB `users` collection.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/auth/forgot-password` | Request a 6-digit OTP for a registered email |
+| `POST /api/auth/verify-reset-otp` | Verify the OTP and receive a single-use reset token |
+| `POST /api/auth/reset-password` | Set a new password with the reset token |
+
+Security properties:
+
+- OTPs are generated with a cryptographically secure RNG, bcrypt-hashed at rest,
+  expire after 5 minutes, allow 5 attempts, and are replaced by every resend.
+- Resends are rate-limited to one every 60 seconds (per email) and five per hour,
+  plus IP-level and per-email OTP attempt limits.
+- A successful OTP verification consumes the OTP and issues a random reset token
+  (SHA-256 hash stored) valid for 10 minutes and usable once.
+- Responses never reveal whether an email exists. Google/Facebook-only accounts
+  receive an informational email instead of a reset code and are never given a
+  password through this flow.
+- Passwords are hashed with the existing bcrypt approach. `passwordChangedAt` is
+  updated so JWTs issued before the reset are rejected.
+- Configure `RESEND_API_KEY` + `RESEND_FROM_EMAIL` (preferred) or the existing
+  `EMAIL_USER`/`EMAIL_PASS` Gmail SMTP credentials. Passwords are at least 8
+  characters and must contain uppercase, lowercase and a number.
+
+No manual migration is required. On first use Mongoose creates the new
+`passwordresets` collection with a unique `email` index and a TTL index on
+`expiresAt`, and adds the optional `passwordChangedAt` field to user documents.
+Existing accounts without that field continue to work unchanged.
 
 ---
 

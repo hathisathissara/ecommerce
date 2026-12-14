@@ -1,9 +1,9 @@
 // src/app/api/user/wishlist/route.ts
 import { NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
-import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
+import { verifyCustomerToken } from "@/lib/customerSession";
 import Wishlist from "@/models/Wishlist";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
@@ -27,12 +27,8 @@ async function resolveUserId(): Promise<string | null> {
 
   if (!token) return null;
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { id: string };
-    return decoded.id;
-  } catch {
-    return null;
-  }
+  const session = await verifyCustomerToken(token);
+  return session?.id ?? null;
 }
 
 async function getPopulatedWishlist(userId: string) {

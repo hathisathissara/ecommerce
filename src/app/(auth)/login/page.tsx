@@ -40,19 +40,30 @@ export default function CustomerLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const router = useRouter();
   const { refreshUser } = useAuth();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const resetStatus = params.get("reset");
     const authError = params.get("error");
-    if (!authError) return;
 
-    const message =
-      GOOGLE_ERROR_MESSAGES[authError] ||
-      "We couldn't complete sign-in. Please try again.";
-    const timer = window.setTimeout(() => setError(message), 0);
+    if (!resetStatus && !authError) return;
+
+    const timer = window.setTimeout(() => {
+      if (resetStatus === "success") {
+        setNotice("Your password has been reset. Sign in with your new password.");
+      }
+
+      if (authError) {
+        setError(
+          GOOGLE_ERROR_MESSAGES[authError] ||
+            "We couldn't complete sign-in. Please try again."
+        );
+      }
+    }, 0);
 
     return () => window.clearTimeout(timer);
   }, []);
@@ -120,6 +131,14 @@ export default function CustomerLoginPage() {
           description="Access your orders, wishlist and saved details in one considered place."
         />
 
+        {notice && (
+          <AuthAlert
+            variant="success"
+            message={notice}
+            onDismiss={() => setNotice("")}
+          />
+        )}
+
         {error && (
           <AuthAlert message={error} onDismiss={() => setError("")} />
         )}
@@ -169,7 +188,7 @@ export default function CustomerLoginPage() {
               error={fieldErrors.password}
               labelAccessory={
                 <Link
-                  href="/support"
+                  href="/forgot-password"
                   className="text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-400 underline-offset-4 transition hover:text-neutral-950 hover:underline"
                 >
                   Forgot password?

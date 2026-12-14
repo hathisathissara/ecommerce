@@ -206,3 +206,181 @@ export async function sendOrderEmail(order: OrderData) {
     html: emailHtml,
   });
 }
+
+/* -------------------------------------------------------------------------- */
+/*                        Password reset transactional emails                 */
+/* -------------------------------------------------------------------------- */
+
+const LUMOS_EMAIL_BRAND = "LUMOS STORE";
+const LUMOS_FROM_FALLBACK = "Lumos Store <onboarding@resend.dev>";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function lumosEmailShell({ title, intro, body }: { title: string; intro: string; body: string }) {
+  return `
+    <div style="margin:0; padding:0; background-color:#f4f4f5;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5; padding:32px 12px;">
+        <tr>
+          <td align="center">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px; background-color:#ffffff; border:1px solid #e4e4e7; border-radius:20px; overflow:hidden; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+              <tr>
+                <td style="background-color:#0a0a0a; padding:32px 40px; text-align:center;">
+                  <div style="display:inline-block; width:44px; height:44px; line-height:44px; border-radius:12px; background-color:#ffffff; color:#0a0a0a; font-size:20px; font-weight:900; letter-spacing:-1px; text-align:center;">L</div>
+                  <div style="margin-top:12px; font-size:16px; font-weight:900; letter-spacing:6px; color:#ffffff; text-transform:uppercase;">${LUMOS_EMAIL_BRAND}</div>
+                  <div style="margin-top:6px; font-size:9px; font-weight:600; letter-spacing:4px; color:#a1a1aa; text-transform:uppercase;">The Store</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:40px;">
+                  <h1 style="margin:0 0 12px 0; font-size:24px; line-height:1.25; font-weight:900; letter-spacing:-0.5px; color:#0a0a0a;">${title}</h1>
+                  <p style="margin:0; font-size:14px; line-height:1.7; color:#52525b;">${intro}</p>
+                  ${body}
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:0 40px 36px 40px;">
+                  <div style="border-top:1px solid #e4e4e7; padding-top:20px; font-size:11px; line-height:1.7; color:#a1a1aa; text-align:center;">
+                    <p style="margin:0;">This is an automated security message from Lumos Store.</p>
+                    <p style="margin:4px 0 0 0;">&copy; ${new Date().getFullYear()} Lumos Store. All rights reserved.</p>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+async function sendTransactionalEmail({
+  to,
+  subject,
+  html,
+}: {
+  to: string;
+  subject: string;
+  html: string;
+}) {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL || LUMOS_FROM_FALLBACK;
+
+  // Prefer Resend when it is configured; otherwise fall back to the existing
+  // Gmail SMTP provider used by order emails.
+  if (resendApiKey) {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to: [to], subject, html }),
+    });
+
+    if (!response.ok) {
+      // Never log the response body: it is untrusted and not needed.
+      throw new Error(`Resend email delivery failed with status ${response.status}.`);
+    }
+    return;
+  }
+
+  const smtpUser = process.env.EMAIL_USER;
+  if (!smtpUser) {
+    throw new Error("No email provider is configured. Set RESEND_API_KEY or EMAIL_USER/EMAIL_PASS.");
+  }
+
+  await transporter.sendMail({
+    from: `"Lumos Store" <${smtpUser}>`,
+    to,
+    subject,
+    html,
+  });
+}
+
+export async function sendPasswordResetOtpEmail({
+  to,
+  name,
+  otp,
+  expiresInMinutes = 5,
+}: {
+  to: string;
+  name?: string;
+  otp: string;
+  expiresInMinutes?: number;
+}) {
+  const safeName = name?.trim() ? escapeHtml(name.trim()) : "there";
+  const safeOtp = escapeHtml(otp);
+
+  const html = lumosEmailShell({
+    title: "Reset your password",
+    intro: `Hi ${safeName}, we received a request to reset the password for your Lumos Store account.`,
+    body: `
+      <div style="margin:28px 0; padding:28px 20px; background-color:#0a0a0a; border-radius:16px; text-align:center;">
+        <div style="font-size:10px; font-weight:700; letter-spacing:3px; color:#a1a1aa; text-transform:uppercase;">Verification code</div>
+        <div style="margin-top:12px; font-family:'Courier New', Courier, monospace; font-size:40px; line-height:1; font-weight:800; letter-spacing:12px; color:#ffffff; padding-left:12px;">${safeOtp}</div>
+      </div>
+      <p style="margin:0 0 18px 0; font-size:14px; line-height:1.7; color:#52525b;">
+        Enter this code on the password reset screen. It expires in
+        <strong style="color:#0a0a0a;">${expiresInMinutes} minutes</strong> and can be used only once.
+      </p>
+      <div style="padding:16px 18px; background-color:#fafafa; border:1px solid #e4e4e7; border-left:3px solid #0a0a0a; border-radius:10px;">
+        <p style="margin:0; font-size:12px; line-height:1.7; color:#3f3f46;">
+          <strong style="color:#0a0a0a;">Didn't request this?</strong>
+          If you did not request a password reset, ignore this email. Your password will not change.
+          If you are concerned about your account, contact Lumos Store support immediately.
+        </p>
+      </div>
+      <p style="margin:20px 0 0 0; font-size:12px; line-height:1.7; color:#71717a;">
+        For your security, never share this code with anyone. Lumos Store will never ask you for your verification code or password.
+      </p>
+    `,
+  });
+
+  await sendTransactionalEmail({
+    to,
+    subject: "Your Lumos Store verification code",
+    html,
+  });
+}
+
+export async function sendPasswordResetUnavailableEmail({
+  to,
+  name,
+}: {
+  to: string;
+  name?: string;
+}) {
+  const safeName = name?.trim() ? escapeHtml(name.trim()) : "there";
+
+  const html = lumosEmailShell({
+    title: "Password reset unavailable",
+    intro: `Hi ${safeName}, someone requested a password reset for this email address.`,
+    body: `
+      <p style="margin:20px 0 0 0; font-size:14px; line-height:1.7; color:#52525b;">
+        This Lumos Store account was created with Google Sign-In and does not have a
+        password to reset. Please continue signing in with the
+        <strong style="color:#0a0a0a;">Continue with Google</strong> button.
+      </p>
+      <div style="margin-top:20px; padding:16px 18px; background-color:#fafafa; border:1px solid #e4e4e7; border-left:3px solid #0a0a0a; border-radius:10px;">
+        <p style="margin:0; font-size:12px; line-height:1.7; color:#3f3f46;">
+          <strong style="color:#0a0a0a;">Were you expecting a reset code?</strong>
+          Your account credentials have not changed. If you need help adding a password
+          to this account, contact Lumos Store support.
+        </p>
+      </div>
+    `,
+  });
+
+  await sendTransactionalEmail({
+    to,
+    subject: "Your Lumos Store account uses Google Sign-In",
+    html,
+  });
+}

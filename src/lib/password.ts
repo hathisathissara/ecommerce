@@ -3,6 +3,23 @@
 
 export const PASSWORD_MIN_LENGTH = 6;
 
+// Password resets use a slightly stronger policy than signup. This module is
+// safe to import from client components.
+export const RESET_PASSWORD_MIN_LENGTH = 8;
+
+export function validateNewPassword(password: string): string | null {
+  if (typeof password !== "string" || password.length < RESET_PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${RESET_PASSWORD_MIN_LENGTH} characters.`;
+  }
+  if (password.length > 128) {
+    return "Password must be 128 characters or fewer.";
+  }
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Password must include uppercase and lowercase letters and a number.";
+  }
+  return null;
+}
+
 export type PasswordRequirementId =
   | "length"
   | "uppercase"
@@ -71,12 +88,19 @@ const STRENGTH_LABELS: PasswordStrengthLabel[] = [
   "Very Strong",
 ];
 
-export function evaluatePasswordStrength(password: string): PasswordStrengthResult {
-  const requirements = REQUIREMENT_RULES.map((rule) => ({
-    id: rule.id,
-    label: rule.label,
-    met: rule.test(password),
-  }));
+export function evaluatePasswordStrength(password: string, minLength = PASSWORD_MIN_LENGTH): PasswordStrengthResult {
+  const requirements = REQUIREMENT_RULES.map((rule) =>
+    rule.id === "length"
+      ? {
+          ...rule,
+          label: `At least ${minLength} characters`,
+          met: password.length >= minLength,
+        }
+      : {
+          ...rule,
+          met: rule.test(password),
+        }
+  );
   const metCount = requirements.filter((requirement) => requirement.met).length;
   const score = password.length === 0 ? 0 : metCount;
 

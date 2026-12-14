@@ -398,6 +398,71 @@ class ApiService {
     }
   }
 
+  // Request a password reset OTP for a registered email address.
+  static Future<Map<String, dynamic>> requestPasswordResetOtp({
+    required String email,
+  }) async {
+    final response = await _post(
+      Uri.parse('$baseUrl/auth/forgot-password'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+
+    final data = _decode(response);
+    if (response.statusCode == 200) {
+      return data is Map<String, dynamic> ? data : <String, dynamic>{};
+    } else {
+      throw ApiException(
+        data['error'] ?? 'Unable to send the verification code. Please try again.',
+      );
+    }
+  }
+
+  // Verify the 6-digit OTP and receive a short-lived reset token.
+  static Future<Map<String, dynamic>> verifyPasswordResetOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await _post(
+      Uri.parse('$baseUrl/auth/verify-reset-otp'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'otp': otp}),
+    );
+
+    final data = _decode(response);
+    if (response.statusCode == 200) {
+      return data is Map<String, dynamic> ? data : <String, dynamic>{};
+    } else {
+      throw ApiException(
+        data['error'] ?? 'Invalid or expired verification code.',
+      );
+    }
+  }
+
+  // Complete the password reset using the short-lived reset token.
+  static Future<void> resetPassword({
+    required String email,
+    required String resetToken,
+    required String password,
+  }) async {
+    final response = await _post(
+      Uri.parse('$baseUrl/auth/reset-password'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'email': email,
+        'resetToken': resetToken,
+        'password': password,
+      }),
+    );
+
+    final data = _decode(response);
+    if (response.statusCode == 200) return;
+
+    throw ApiException(
+      data['error'] ?? 'Unable to reset your password. Please try again.',
+    );
+  }
+
   // Customer Email/Password Registration
   static Future<Map<String, dynamic>> registerCustomer({
     required String name,
