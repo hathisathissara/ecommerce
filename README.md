@@ -1,454 +1,641 @@
-# 🛍️ The Store — Luxury E-Commerce Platform
+# Lumos Store — Web Commerce Platform
 
-A full-stack e-commerce web application built with **Next.js 16**, **MongoDB**, and **Tailwind CSS**. Features a premium white-themed storefront and a complete admin panel for managing the entire business.
+A full-stack e-commerce application for the Lumos Store brand. The project combines a customer storefront, a protected admin dashboard, and a REST API that also serves the companion Flutter mobile app.
 
----
-
-## ✨ Features
-
-### 🏪 Storefront (Customer-Facing)
-
-| Feature | Description |
-|---|---|
-| **Homepage** | Dynamic hero banners/slider, featured categories, product grids, newsletter signup |
-| **Product Listing** | Filter by category/brand, search, sort by price/name, responsive card grid |
-| **Shopping Cart** | Live quantity controls, delivery charge calculator, free-shipping progress bar |
-| **Wishlist** | Save favourite products, persisted via localStorage |
-| **Checkout** | Shipping form, Cash on Delivery & Bank Transfer payment methods, bank slip upload |
-| **Order Tracking** | Track order status by Order ID or email, with 1-click auto-tracking links from emails |
-| **Automated Emails** | Beautifully styled HTML invoice & order confirmation emails sent via Nodemailer |
-| **Gift Builder** | Build custom gift boxes by picking products and a box style |
-| **Contact Page** | Contact form that saves inquiries to the database, displays store info |
-| **Coupon / Promo Codes** | Apply discount codes at checkout (percentage or fixed amount) |
-| **Newsletter** | Email subscription captured and stored in the database |
-| **Free Shipping Banner** | Dynamic threshold fetched from admin settings |
-| **Legal Pages** | Auto-generated Privacy Policy, Terms of Service, and Refund Policy |
-
-### 🔐 Admin Panel (`/admin`)
-
-| Section | Description |
-|---|---|
-| **Dashboard** | Live stats — total products, categories, orders, pending orders, recent activity |
-| **Products** | Add / edit / delete products with images (Cloudinary), variants (size, price, stock, SKU), dynamic stock warning badges, category & brand linking |
-| **Categories** | Create and manage product categories with images |
-| **Brands** | Manage brand list with logos |
-| **Boxes** | Manage gift box styles used in the Gift Builder |
-| **Coupons** | Create percentage or fixed discount coupons with expiry dates and minimum order values |
-| **Banners** | Upload and manage homepage hero/slider banners |
-| **Orders** | Inbox-style order viewer, update order status, view bank transfer slips |
-| **Reviews** | Moderate customer product reviews — approve or delete |
-| **Contact Inquiries** | View and delete customer contact form messages |
-| **Newsletter** | View and manage email subscribers |
-| **Settings** | Configure store name, logo, contact details, bank account info, delivery charges, free-shipping threshold |
-| **Secure Login** | JWT-based admin authentication with bcrypt password hashing |
+<p>
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js&logoColor=white" />
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" />
+  <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="MongoDB Atlas" src="https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white" />
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" />
+  <img alt="Deployed on Vercel" src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white" />
+</p>
 
 ---
 
-## 🛠️ Tech Stack
+## Table of Contents
 
-| Layer | Technology |
-|---|---|
-| **Framework** | [Next.js 16](https://nextjs.org/) (App Router) |
-| **Language** | TypeScript |
-| **Database** | MongoDB via [Mongoose](https://mongoosejs.com/) |
-| **Styling** | [Tailwind CSS v4](https://tailwindcss.com/) |
-| **Image Hosting** | [Cloudinary](https://cloudinary.com/) |
-| **Authentication** | JSON Web Tokens (JWT) + bcrypt |
-| **UI Components** | Shadcn/UI, Radix UI, Lucide React, HugeIcons |
-| **Animations** | Framer Motion |
-| **Forms** | React Hook Form + Zod validation |
+- [Project Overview](#project-overview)
+- [Features](#features)
+  - [Storefront](#storefront)
+  - [Accounts and Authentication](#accounts-and-authentication)
+  - [Admin Dashboard](#admin-dashboard)
+  - [Operations and Integrations](#operations-and-integrations)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [API Reference](#api-reference)
+- [Database](#database)
+- [Deployment](#deployment)
+- [Security](#security)
+- [Scripts and Operations](#scripts-and-operations)
+- [Further Documentation](#further-documentation)
 
 ---
 
-## 🚀 Getting Started
+## Project Overview
+
+Lumos Store is built with the Next.js App Router. Storefront pages fetch data through Mongoose in server components, while interactive views run as client components and mutations/integrations are exposed as Route Handlers under `/api`. The same API is consumed by the Flutter client, so web and mobile share one catalog, one cart model, and one order pipeline.
+
+Core capabilities:
+
+- Product discovery with categories, brands, variants, discounts, flash offers, best sellers, and new arrivals.
+- Guest and authenticated checkout with server-side price, stock, coupon, and delivery-fee validation.
+- Customer accounts with email/password and Google sign-in, plus a code-based password recovery flow.
+- A separate admin application area for catalog, orders, marketing, engagement, and mobile-release management.
+- Transactional email for order invoices and password-reset codes.
+- Android APK distribution and in-app update checks served by the app-update API (chunked uploads or GitHub Releases).
+
+```mermaid
+flowchart LR
+  Web[Next.js storefront] --> API[Next.js Route Handlers]
+  Mobile[Flutter app] --> API
+  Admin[Admin dashboard] --> API
+  API --> DB[(MongoDB Atlas)]
+  API --> Cloudinary[Cloudinary media]
+  API --> GitHub[GitHub Releases]
+  API --> Mail[Gmail SMTP / Resend]
+```
+
+> The companion Flutter application is maintained separately and is not covered by the setup instructions in this document.
+
+---
+
+## Features
+
+### Storefront
+
+| Area | What is implemented |
+|---|---|
+| Homepage | Dynamic hero banner slider, active categories, featured brands, flash offers, best sellers, new arrivals, customer testimonials from reviews rated 4+, and the footer newsletter form. |
+| Catalog | Product grid with category, brand, search, availability, price, and flash-deal filters; price, name, newest, and best-selling sorting; responsive filter sidebar and mobile filter bar. |
+| Product detail | Image gallery with thumbnail selection, size/color variant selection, variant-specific pricing and stock, quantity selector, wishlist toggle, related products, and tabs for description, specifications, shipping, and reviews. |
+| Reviews | Public review listing per product and submission form with 1–5 star ratings. |
+| Cart | Slide-out cart drawer, quantity controls, free-delivery progress indicator, and server-synced cart for signed-in customers. |
+| Wishlist | Persistent wishlist backed by the API for signed-in customers, with header count badge. |
+| Checkout | Guest or signed-in checkout, saved-address autofill, coupon validation, delivery fee and free-delivery threshold from site settings, Cash on Delivery, Bank Transfer with slip upload (see [Known limitations](#known-limitations)), and order confirmation. |
+| Gift builder | Dedicated gift-builder page for `isGiftItem` products and curated gift boxes; custom gift items can be added to the cart and checked out. |
+| Order tracking | Look up an order by order number; signed-in customers are identified by session, guests verify with the checkout phone number. Status timeline and cancellation eligibility are returned. |
+| Cancellations | Direct online cancellation for eligible Cash on Delivery or unpaid Bank Transfer orders, approval requests for paid bank transfers, and a WhatsApp cancellation assistant that prepares a message for the seller. |
+| Account area | Profile, saved address, order history, order detail, wishlist, support, and password settings. |
+| Support and policies | Contact form, WhatsApp support card, order-cancellation assistant, support page, privacy policy, refund policy, and terms of service. |
+| Newsletter | Subscribe and unsubscribe endpoints with duplicate handling. |
+| App download | Public `/download` page that resolves the active Android release from the app-update API. |
+
+### Accounts and Authentication
+
+- Email/password registration and login with bcrypt password hashing.
+- Google OAuth sign-in for the web storefront (`/api/auth/google` → `/api/auth/google/callback`).
+- Stateless JWT sessions valid for 30 days, delivered as an `httpOnly` cookie on web and as a Bearer token for mobile clients.
+- Session revocation after a password change through the `passwordChangedAt` timestamp.
+- Password recovery with a 6-digit email code:
+
+  1. `POST /api/auth/forgot-password` creates a bcrypt-hashed OTP and emails it.
+  2. `POST /api/auth/verify-reset-otp` verifies the code and returns a high-entropy reset token.
+  3. `POST /api/auth/reset-password` consumes the token and updates the password.
+
+- OTP expires after 5 minutes, resend cooldown is 60 seconds, and reset tokens expire after 10 minutes. Records are stored with a TTL index.
+- Guest checkout remains available without an account; guest orders can be tracked, verified, and cancelled with the phone number used at checkout.
+
+### Admin Dashboard
+
+The admin area is guarded by middleware and organized into the following modules:
+
+| Module | Capabilities |
+|---|---|
+| Dashboard | Store overview and summary metrics. |
+| Products | Create, edit, delete, search, and filter products; manage images, pricing, discounts, stock, low-stock alerts, variants, and gift-item flags. |
+| Categories | CRUD with imagery and active state. |
+| Brands | CRUD with brand imagery and slugs. |
+| Gift boxes | CRUD for curated gift boxes shown in the gift builder. |
+| Banners | CRUD for homepage hero banners with links and active state. |
+| Orders | Filter and inspect orders; update order status and payment status; approve or reject cancellation requests; mark refunds; view bank slips. |
+| Coupons | CRUD for percentage or fixed discounts with minimum order amounts, activation, and one-time-use validation. |
+| Reviews | Review moderation with delete. |
+| Messages | Contact-form inbox with delete. |
+| Subscribers | Newsletter list, add, and delete. |
+| App updates | Upload APKs in chunks or import GitHub Releases, configure version/build thresholds, force-update policy, release notes, SHA-256 checksum, and activation. |
+| Site settings | Store identity, contact details, WhatsApp number, bank transfer details, delivery charge, free-delivery threshold, logo, and favicon. |
+| Upload | Cloudinary image upload with automatic WebP conversion. |
+
+Admin access uses a separate `admin_token` cookie. An optional `ADMIN_SECRET_KEY` gate adds a secret access pass before the login page can be reached.
+
+### Operations and Integrations
+
+- **Order email:** an HTML invoice is sent to the customer and a copy is sent to the store inbox when checkout succeeds; failures are logged without failing the order.
+- **Password-reset email:** Resend is used when `RESEND_API_KEY` is configured, otherwise the Gmail SMTP transport (`EMAIL_USER` / `EMAIL_PASS`) is used.
+- **Media:** product, banner, brand, box, logo, and bank-slip images are uploaded to Cloudinary and converted to WebP.
+- **Mobile releases:** active Android releases are served through `/api/mobile/app-update`, with APK downloads proxied through `/api/mobile/app-update/download`.
+- **SEO:** dynamic sitemap for products, categories, and brands; `robots.txt` route; Open Graph and Twitter metadata; Cloudinary is allow-listed for `next/image`.
+- **Database resilience:** the Mongoose connection is cached per process, validates the socket with periodic pings, and retries Atlas SRV connections through a public DNS fallback.
+
+---
+
+## Technology Stack
+
+### Runtime and framework
+
+| Package | Version | Purpose |
+|---|---|---|
+| Next.js | `^16.2.10` | App Router, server components, Route Handlers |
+| React / React DOM | `19.2.4` | UI runtime |
+| TypeScript | `^5` | Type checking |
+| Node.js | 20.9+ | Required by Next.js 16 |
+| Tailwind CSS | `^4` | Utility-first styling via `@tailwindcss/postcss` |
+
+### Data and services
+
+| Package | Version | Purpose |
+|---|---|---|
+| Mongoose | `^9.8.0` | MongoDB models and queries |
+| bcrypt | `^6.0.0` | Password and OTP hashing |
+| jsonwebtoken | `^9.0.3` | Customer and admin JWT sessions |
+| nodemailer | `^9.0.3` | Order invoice email over Gmail SMTP |
+| cloudinary | `^2.10.0` | Image and media storage |
+| Resend HTTP API | — | Password-reset email delivery (used when configured) |
+
+### UI and utilities
+
+| Package | Version | Purpose |
+|---|---|---|
+| lucide-react | `^1.25.0` | Icons throughout the storefront and admin |
+| framer-motion | `^12.42.2` | Header, hero slider, and cart-drawer animation |
+| radix-ui | `^1.6.4` | Slot primitive used by the shared Button |
+| class-variance-authority | `^0.7.1` | Button variants |
+| clsx / tailwind-merge | `^2.1.1` / `^3.6.0` | Conditional class composition |
+| tw-animate-css | `^1.4.0` | Tailwind animation utilities |
+| shadcn (CLI metadata) | `^4.13.1` | Component registry configuration |
+
+### Tooling
+
+| Package | Version | Purpose |
+|---|---|---|
+| ESLint | `^9` | Linting with `eslint-config-next` |
+| @types/node | `^20` | Node typings |
+| @types/react / @types/react-dom | `^19` | React typings |
+| @types/bcrypt / @types/jsonwebtoken / @types/nodemailer | latest matching majors | Type definitions |
+
+> `zod`, `react-hook-form`, `@hookform/resolvers`, and `@hugeicons/*` are declared in `package.json` but are not imported by the current application source.
+
+---
+
+## Project Structure
+
+```text
+E-commerce-Web/
+├── docs/
+│   └── email-delivery.md          # Email provider, DNS, and deliverability notes
+├── scripts/
+│   └── check-email-auth.mjs       # SPF/DKIM/DMARC diagnostic helper
+├── public/
+│   └── auth/
+│       └── lumos-lifestyle.jpg    # Authentication page artwork
+├── src/
+│   ├── app/
+│   │   ├── (store)/               # Customer-facing route group
+│   │   │   ├── page.tsx           # Homepage
+│   │   │   ├── products/          # Catalog and product detail ([slug])
+│   │   │   ├── cart/              # Cart page
+│   │   │   ├── checkout/          # Checkout and success page
+│   │   │   ├── gift-builder/      # Gift box builder
+│   │   │   ├── wishlist/          # Wishlist page
+│   │   │   ├── my-orders/         # Signed-in order history
+│   │   │   ├── track-order/       # Public order tracking
+│   │   │   ├── account/           # Profile, addresses, orders, settings, support, track
+│   │   │   ├── contact/           # Contact form
+│   │   │   ├── support/           # Support and cancellation assistant
+│   │   │   ├── download/          # Android app download page
+│   │   │   └── *-policy/          # Privacy, refund, and terms pages
+│   │   ├── (auth)/                # Login, signup, forgot-password flows
+│   │   ├── admin/                 # Admin dashboard modules
+│   │   ├── api/                   # Route Handlers (storefront, auth, mobile, admin)
+│   │   ├── layout.tsx             # Root metadata and providers
+│   │   ├── robots.ts              # robots.txt
+│   │   └── sitemap.ts             # Dynamic sitemap
+│   ├── components/                # Storefront, account, auth, and UI components
+│   ├── context/                   # Auth, Cart, and Wishlist providers
+│   ├── lib/                       # DB, JWT, email, rate limits, order helpers, Cloudinary
+│   ├── models/                    # Mongoose schemas
+│   ├── types/                     # Shared TypeScript types
+│   └── middleware.ts              # Admin and account route protection
+├── next.config.ts                 # Cloudinary remote image pattern
+├── components.json                # shadcn configuration
+├── vercel.json                    # Deployment ignore rule
+├── package.json
+└── tsconfig.json
+```
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
-- **Node.js** v18 or higher
-- **npm** or **yarn**
-- A **MongoDB** database (local or [MongoDB Atlas](https://www.mongodb.com/atlas))
-- A **Cloudinary** account (free tier is sufficient)
+- Node.js 20.9 or newer and npm (the repository uses `package-lock.json`).
+- A MongoDB Atlas cluster and connection string.
+- Cloudinary credentials for image uploads.
+- Gmail account with an app password for order invoices; optional Resend API key for password-reset mail.
+- Optional: Google OAuth client, GitHub token and repository for mobile release management.
 
----
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/hathisathissara/ecommerce.git
-cd ecommerce
-```
-
-### 2. Install Dependencies
+### 1. Install dependencies
 
 ```bash
+cd E-commerce-Web
 npm install
 ```
 
-### 3. Configure Environment Variables
+### 2. Create the environment file
 
-Create a `.env.local` file in the project root:
+Create `.env.local` in the project root. No example env file is committed, and `.env*` is ignored by Git. Populate the variables described in [Environment Variables](#environment-variables). At minimum:
 
-```env
-# MongoDB Connection
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/ecommerce?retryWrites=true&w=majority
-
-# JWT Secret (use a long, random string)
-JWT_SECRET=your_super_secret_jwt_key_here
-
-# Cloudinary (from your Cloudinary dashboard)
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-
-# GitHub Releases for Android app updates
-GITHUB_OWNER=your_github_username
-GITHUB_REPO=ecommerce-app-releases
-GITHUB_TOKEN=github_fine_grained_token
-
-# Email Configuration (from your Gmail)
-EMAIL_USER="[EMAIL_ADDRESS]"
-EMAIL_PASS="[APP PASSWORD]"
-
-# Password reset email delivery (Resend is preferred when configured;
-# otherwise the Gmail SMTP credentials above are used).
-# RESEND_FROM_EMAIL must be a verified sender/domain in Resend.
-RESEND_API_KEY=re_your_resend_api_key
-RESEND_FROM_EMAIL="Lumos Store <security@yourdomain.com>"
-
-# Optional email settings
-EMAIL_REPLY_TO="support@yourdomain.com"
-# Timezone used to print the OTP expiry time in password reset emails
-STORE_TIME_ZONE="Asia/Colombo"
-
-# App URL (used for internal API calls)
+```dotenv
+MONGODB_URI=...
+JWT_SECRET=...
+ADMIN_SECRET_KEY=...
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
-
-# Admin Secret Key (Protects admin portal from bots; acts as hidden key)
-ADMIN_SECRET_KEY=your_secret_admin_key_here
 ```
 
-### 4. Seed the Admin User
-
-To automatically create your first admin account, start the development server (step 5) and navigate to the following URL in your browser:
-
-`http://localhost:3000/api/admin/setup`
-
-Before opening this URL, unlock the admin portal in the same browser with:
-
-`http://localhost:3000/admin/login?key=your_secret_admin_key_here`
-
-The setup endpoint is available only when `ADMIN_SECRET_KEY` is configured and the browser has the matching short-lived access cookie.
-
-This will create the default admin account:
-- **Email:** `admin@store.com`
-- **Password:** `admin123`
-
-> [!CAUTION]
-> **IMPORTANT SECURITY STEP:** Once the admin account is successfully created, you **must delete** the `src/app/api/admin/setup` folder immediately to prevent unauthorized users from exploiting this route in production.
-
-### 5. Run the Development Server
+### 3. Run the development server
 
 ```bash
 npm run dev
 ```
 
-- **Storefront:** [http://localhost:3000](http://localhost:3000)
-- **Admin Portal:** Accessing `/admin` or `/admin/login` directly will return **404 Not Found** (anti-bot stealth protection).  
-  To unlock and access the login portal, visit:  
-  `http://localhost:3000/admin/login?key=your_secret_admin_key_here`  
-  *(Replace with your `ADMIN_SECRET_KEY` from `.env.local`)*
-- **Sitemap:** [http://localhost:3000/sitemap.xml](http://localhost:3000/sitemap.xml)
-- **Robots.txt:** [http://localhost:3000/robots.txt](http://localhost:3000/robots.txt)
+The storefront runs at `http://localhost:3000`, the admin area at `http://localhost:3000/admin`, and the API at `http://localhost:3000/api`.
 
----
+### 4. Bootstrap the first admin account
 
-## 📁 Project Structure
+The first admin is created by `GET /api/admin/setup`, but that route is intentionally locked behind `ADMIN_SECRET_KEY`:
 
-```
-ecommerce/
-├── public/                     # Static assets
-├── src/
-│   ├── app/
-│   │   ├── (store)/            # Storefront routes (grouped layout)
-│   │   │   ├── page.tsx        # Homepage
-│   │   │   ├── products/       # Product listing & detail
-│   │   │   ├── cart/           # Shopping cart
-│   │   │   ├── checkout/       # Checkout + payment
-│   │   │   ├── wishlist/       # Saved items
-│   │   │   ├── track-order/    # Order tracking
-│   │   │   ├── gift-builder/   # Custom gift builder
-│   │   │   └── contact/        # Contact form
-│   │   ├── admin/              # Admin panel routes
-│   │   │   ├── page.tsx        # Dashboard
-│   │   │   ├── login/          # Admin login
-│   │   │   ├── products/       # Product management
-│   │   │   ├── categories/     # Category management
-│   │   │   ├── brands/         # Brand management
-│   │   │   ├── boxes/          # Gift box management
-│   │   │   ├── coupons/        # Coupon management
-│   │   │   ├── banners/        # Banner management
-│   │   │   ├── orders/         # Order management
-│   │   │   ├── reviews/        # Review moderation
-│   │   │   ├── contact/        # Inquiry inbox
-│   │   │   ├── newsletter/     # Subscriber list
-│   │   │   └── settings/       # Site settings
-│   │   ├── api/                # API routes (Next.js Route Handlers)
-│   │   │   ├── admin/          # Admin CRUD endpoints
-│   │   │   ├── checkout/       # Order placement
-│   │   │   ├── coupons/        # Coupon validation
-│   │   │   ├── contact/        # Contact form submission
-│   │   │   ├── newsletter/     # Newsletter subscription
-│   │   │   ├── orders/         # Order tracking
-│   │   │   ├── reviews/        # Review submission
-│   │   │   └── settings/       # Public settings endpoint
-│   │   ├── layout.tsx          # Root layout & SEO metadata
-│   │   ├── not-found.tsx       # Custom 404 page
-│   │   ├── robots.ts           # Dynamic robots.txt generation
-│   │   └── sitemap.ts          # Dynamic sitemap.xml generation
-│   ├── components/             # Shared UI components
-│   ├── context/                # React Context (Cart, Wishlist)
-│   ├── lib/                    # Utilities (DB connection, rate limiter, email)
-│   ├── models/                 # Mongoose data models
-│   └── middleware.ts           # Route protection & stealth 404 middleware
-├── .env.local                  # Environment variables (not committed)
-├── next.config.ts
-├── tailwind.config.ts
-└── package.json
-```
+1. Set `ADMIN_SECRET_KEY` in `.env.local` and restart the server.
+2. Open `/admin/login?key=<your-admin-secret-key>` in a browser. The middleware validates the key, sets a short-lived `admin_access_pass` cookie, and redirects to a clean login URL.
+3. While that cookie is valid, open `/api/admin/setup` in the same browser. It creates the initial admin only if no admin exists.
+4. Review the seed credentials in `src/app/api/admin/setup/route.ts` and change the password immediately after signing in.
 
----
+If `ADMIN_SECRET_KEY` is not set, the setup route is unavailable; create the initial admin record directly in MongoDB instead.
 
-## Android app updates (GitHub Releases)
+### 5. Configure the store
 
-The existing Admin → App updates page publishes APKs as GitHub Releases and
-stores active version/update policy metadata in MongoDB. Configure
-`GITHUB_OWNER`, `GITHUB_REPO`, and `GITHUB_TOKEN` as server-only
-fine-grained token with **Contents: read and write** permission for that
-repository. Do not use a `NEXT_PUBLIC_` prefix for the token. Public and private
-repositories are supported; mobile clients never receive the GitHub token or
-repository path.
+Sign in to `/admin` and configure:
 
-The admin can upload an APK from the page (the backend creates a draft, streams
-the file, verifies its SHA-256, publishes the release, then activates it) or
-synchronize a published stable GitHub release containing an APK. APKs are
-staged as 4 MiB chunks in MongoDB and expire after 24 hours if publishing does
-not complete; allow temporary MongoDB storage for the APK size being uploaded.
-Each APK is limited to GitHub's 2 GiB release-asset limit.
+- **Site settings:** store name, contact email, phone, WhatsApp number, bank transfer details, delivery charge, and free-delivery threshold.
+- **Catalog:** categories, brands, products, gift boxes, and banners.
+- **App updates:** only if you publish the Android client from this deployment.
 
-The mobile app checks its build number against the active release on startup
-and, while it remains open, at most every six hours when resumed. Optional
-update dismissals are saved on-device for that build; mandatory updates cannot
-be dismissed. The app downloads through the mobile endpoint, verifies the
-server-computed SHA-256 and Android package/signing certificate, and then opens
-Android's package installer.
-
-### App update API
-
-| Method and path | Access | Purpose |
-|---|---|---|
-| `GET /api/admin/app-releases` | Admin | List release history and active release |
-| `POST /api/admin/app-releases/upload-session` | Admin | Create a temporary APK upload session |
-| `PUT /api/admin/app-releases/upload-session/:id/:index` | Admin | Upload one 4 MiB APK chunk |
-| `POST /api/admin/app-releases` | Admin | Publish an uploaded APK; body contains `uploadId` and release `metadata` |
-| `GET /api/admin/app-releases/github` | Admin | List published, non-prerelease GitHub releases with APK assets |
-| `POST /api/admin/app-releases/github` | Admin | Synchronize and activate a selected release/asset |
-| `PUT /api/admin/app-releases/:id` | Admin | Update release policy, minimum build, force-update and notification settings |
-| `PATCH /api/admin/app-releases/:id` | Admin | Activate or deactivate a stored release |
-| `DELETE /api/admin/app-releases/:id` | Admin | Delete an inactive release (also deletes its GitHub release) |
-| `GET /api/mobile/app-update?platform=android` | Public | Return only active release data required by the app |
-| `GET /api/mobile/app-update/download?build=:buildNumber` | Public | Download the active APK via a short-lived GitHub asset redirect |
-
-Admin endpoints use the existing admin JWT middleware. The public mobile API
-returns `available: false` when notifications are disabled or there is no
-active release. `minimumBuildNumber` makes older builds mandatory to update;
-`forceUpdate` makes every build older than the active build mandatory.
-
-`POST /api/admin/app-releases` accepts JSON containing `uploadId` and
-`metadata` (`platform`, `latestVersion`, `latestBuildNumber`, `minimumVersion`,
-`minimumBuildNumber`, `forceUpdate`, `updateNotificationsEnabled`,
-`updateMessage`, and `releaseNotes`). The GitHub sync POST accepts `releaseId`,
-`assetId`, and the same metadata. Upload chunk requests carry raw bytes and
-return a JSON success/error response. The public update response contains only
-the active version/build, minimum version/build, update flags/message, notes,
-publication date, APK size/checksum, and a backend download path.
-
-MongoDB `AppVersion` retains legacy Cloudinary history and adds GitHub release
-and asset IDs, tag/file names, and the notification-enabled setting. Temporary
-`AppReleaseUpload` and `AppReleaseUploadChunk` collections hold staged APK
-chunks with 24-hour TTL indexes; successful publishing removes them.
-
-### Testing optional and mandatory updates
-
-1. Build a signed APK with a higher Android build number than every stored
-   release. In Admin → App updates, set a version/tag, build number, minimum
-   supported build, release notes, and upload the APK. Confirm it appears as an
-   active GitHub Release and in release history.
-2. With `forceUpdate` off and the minimum build at or below the installed
-   build, launch the Android app. It should show **Update available** with
-   **Update now** and **Later**. Dismiss and relaunch; the same optional build
-   should stay dismissed. A higher build should be announced.
-3. Set the minimum build above the installed build, or enable `forceUpdate`,
-   then launch the app. It should show **Update required**, hide **Later**, and
-   block dismissal/back navigation.
-4. Install the latest build and launch again; the app should not show an update.
-   Verify notification-off behavior by editing the active release and disabling
-   update notifications.
-5. To test GitHub synchronization, publish a stable release with an APK on
-   GitHub, check it from the admin page, and synchronize the selected asset.
-
-The Flutter update flow uses packages already present in `mobile/pubspec.yaml`
-(`http`, `crypto`, `package_info_plus`, `path_provider`, and
-`shared_preferences`); no additional Flutter package is required.
-
----
-
-## 📦 Available Scripts
+### 6. Production build
 
 ```bash
-npm run dev       # Start development server (http://localhost:3000)
-npm run build     # Build for production
-npm run start     # Start production server
-npm run lint      # Run ESLint
+npm run build
+npm start
+```
+
+### 7. Lint
+
+```bash
+npm run lint
 ```
 
 ---
 
-## 🔒 Admin Authentication & Security
+## Environment Variables
 
-1. **Stealth 404 Protection (Hidden Door):**
-   - Accessing `/admin` or `/admin/login` directly returns a fake **404 Not Found** response.
-   - Authorized administrators access the portal using their secret query key:  
-     `/admin/login?key=<ADMIN_SECRET_KEY>`
-   - Once validated, a secure `admin_access_pass` cookie is granted and the URL is immediately cleaned.
+All values are read on the server unless prefixed with `NEXT_PUBLIC_`. Never commit real credentials.
 
-2. **JWT-based Session:**
-   - All `/admin/*` operations require a valid JWT token (`admin_token` cookie) expiring in 24 hours.
+| Variable | Required | Purpose |
+|---|---|---|
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string used by `src/lib/db.ts`. |
+| `JWT_SECRET` | Yes | Signs and verifies customer and admin JWTs. |
+| `ADMIN_SECRET_KEY` | Strongly recommended | Enables the secret gate for `/admin/login` and is required by `/api/admin/setup`. |
+| `NEXT_PUBLIC_BASE_URL` | Yes | Canonical site origin used for Google OAuth redirects and sitemap URLs. |
+| `NEXT_PUBLIC_SITE_URL` | Recommended | Public origin used by the `robots.txt` route. |
+| `GOOGLE_CLIENT_ID` | Optional | Enables Google sign-in on the storefront. |
+| `GOOGLE_CLIENT_SECRET` | Optional | Exchanges the Google authorization code during OAuth callback. |
+| `EMAIL_USER` | Yes for order email | Gmail address used as the SMTP sender and store copy recipient. |
+| `EMAIL_PASS` | Yes for order email | Gmail app password for SMTP. |
+| `EMAIL_REPLY_TO` | Optional | Adds a Reply-To header to password-reset emails. |
+| `RESEND_API_KEY` | Optional | Switches password-reset email delivery to Resend. |
+| `RESEND_FROM_EMAIL` | Required with Resend | Verified sender address for Resend. |
+| `STORE_TIME_ZONE` | Optional | IANA time zone used to render OTP expiry times. Defaults to `Asia/Colombo`. |
+| `CLOUDINARY_CLOUD_NAME` | Yes for uploads | Cloudinary cloud identifier. |
+| `CLOUDINARY_API_KEY` | Yes for uploads | Cloudinary API key. |
+| `CLOUDINARY_API_SECRET` | Yes for uploads | Cloudinary API secret. |
+| `GITHUB_OWNER` | Optional | GitHub account or organization that owns the release repository. |
+| `GITHUB_REPO` | Optional | Release repository name. |
+| `GITHUB_REPOSITORY` | Optional alternative | `owner/repo` shorthand; used when `GITHUB_OWNER` / `GITHUB_REPO` are absent. |
+| `GITHUB_TOKEN` | Optional | Token with release access for importing and proxying APK assets. |
+| `NODE_ENV` | Framework-managed | Controls secure cookies and production behavior. |
 
-3. **Brute-Force Rate Limiting:**
-   - The `/api/admin/login` endpoint restricts failed attempts to a maximum of **5 per IP address per 15 minutes**.
-   - Repeated failures trigger a temporary lockout (HTTP 429).
+Notes:
 
-4. **Secure Logout:**
-   - Logging out invalidates and clears both `admin_token` and `admin_access_pass`, locking the admin portal once again.
+- `NEXT_PUBLIC_*` values are embedded in the browser bundle. Do not put secrets in them.
+- Order invoice emails use the Gmail SMTP transport directly, so `EMAIL_USER` and `EMAIL_PASS` are required even when Resend is configured for password-reset mail.
+- The Google OAuth redirect URI must exactly match `<NEXT_PUBLIC_BASE_URL>/api/auth/google/callback` in the Google Cloud console.
 
 ---
 
-## 🔑 Customer Password Reset
+## API Reference
 
-The web storefront and Flutter app both use the same password reset API and
-MongoDB `users` collection.
+### Conventions
 
-| Method and path | Purpose |
+- Base path: `/api`.
+- Request and response bodies are JSON unless noted; errors use `{ "error": "message" }`.
+- Customer authentication: `customer_token` `httpOnly` cookie (web) **or** `Authorization: Bearer <token>` (mobile and programmatic clients).
+- Admin authentication: `admin_token` `httpOnly` cookie. All `/api/admin/*` routes require it except login, logout, coupon validation, and the secret-gated setup route.
+- Common status codes: `400` validation, `401` unauthenticated, `403` forbidden, `404` not found, `409` state conflict, `429` rate limited, `500` server error.
+- Checkout recomputes prices, stock, shipping, and discounts from the database. Client-supplied totals are not trusted.
+
+### Public storefront
+
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/settings` | Public | Store identity, contact, bank, delivery, and branding settings. |
+| `GET` | `/api/boxes` | Public | Gift boxes for the gift builder. |
+| `GET` | `/api/products` | Public | Gift-eligible products (`isGiftItem: true`) only. |
+| `GET` | `/api/products/search?q=` | Public | Lightweight product and category search (max 6 products, 5 categories). |
+| `GET` | `/api/reviews?productId=` | Public | Reviews for one product, newest first. |
+| `POST` | `/api/reviews` | Public | Submit a review (`productId`, `name`, `rating`, `comment`). |
+| `POST` | `/api/coupons/validate` | Public | Validate a coupon and calculate its discount for a given amount. |
+| `POST` | `/api/contact` | Public | Store a contact-form inquiry. |
+| `POST` | `/api/newsletter` | Public | Subscribe an email address. |
+| `POST` | `/api/newsletter/unsubscribe` | Public | Remove a subscriber by email. |
+| `POST` | `/api/checkout` | Optional customer | Create an order; guests are supported. |
+| `POST` | `/api/orders/track` | Optional customer | Track an order by number; guests must also provide the checkout phone. |
+| `POST` | `/api/orders/verify` | Optional customer | Verify order ownership and return cancellation eligibility. |
+| `POST` | `/api/orders/cancel` | Customer or guest + phone | Cancel an eligible order or submit a paid-transfer cancellation request. |
+| `POST` | `/api/orders/whatsapp-cancel-request` | Customer or guest + phone | Build a pre-filled WhatsApp cancellation message; this does not cancel the order. |
+
+### Customer accounts and data
+
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Create an account, set the session cookie, and return a token. |
+| `POST` | `/api/auth/login` | Public | Email/password login; sets `customer_token`. |
+| `POST` | `/api/auth/logout` | Customer | Clear the session cookie. |
+| `GET` | `/api/auth/me` | Optional customer | Return the current user or `{ user: null }`. |
+| `PUT` | `/api/auth/profile` | Customer | Update name, phone, address, city, and postal code. |
+| `PUT` | `/api/auth/password` | Customer | Change the password with the current password. |
+| `POST` | `/api/auth/forgot-password` | Public | Request a reset code; always responds generically. |
+| `POST` | `/api/auth/verify-reset-otp` | Public | Verify the emailed code and issue a reset token. |
+| `POST` | `/api/auth/reset-password` | Public | Consume the reset token and set a new password. |
+| `GET` | `/api/auth/google` | Public | Start Google OAuth. |
+| `GET` | `/api/auth/google/callback` | Public | Complete OAuth, create or link the user, set the session. |
+| `GET` | `/api/user/cart` | Customer | Load the persisted cart. |
+| `PUT` | `/api/user/cart` | Customer | Replace the cart with server-validated items. |
+| `POST` | `/api/user/cart` | Customer | Merge items into the cart. |
+| `DELETE` | `/api/user/cart` | Customer | Clear the cart. |
+| `GET` | `/api/user/orders` | Customer | List orders linked to the user or account email. |
+| `GET` | `/api/user/wishlist` | Customer | Load the wishlist. |
+| `POST` | `/api/user/wishlist` | Customer | Toggle a product in the wishlist. |
+
+### Mobile app API
+
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/mobile/home` | Public | Home payload: categories, banners, brands, flash offers, best sellers, new arrivals. |
+| `GET` | `/api/mobile/catalog` | Public | Full product catalog with populated category and brand names. |
+| `POST` | `/api/mobile/auth/login` | Public | Email/password login returning a Bearer token and profile. |
+| `POST` | `/api/mobile/auth/social` | Public | Google ID-token or Facebook access-token exchange. |
+| `GET` | `/api/mobile/app-update?platform=android` | Public | Latest active Android release and update policy. |
+| `GET` | `/api/mobile/app-update/download?build=` | Public | Proxy or redirect to the APK for a published build. |
+
+The mobile client also calls `/api/settings`, `/api/coupons/validate`, `/api/checkout`, `/api/products/search`, the order endpoints, the account endpoints, and `/api/user/*` with a Bearer token.
+
+### Admin API
+
+All routes below require the admin cookie, except `/api/admin/login`, `/api/admin/logout`, `/api/admin/coupons/validate`, and the secret-gated `/api/admin/setup`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/admin/login` | Admin login; rate limited to 5 attempts per IP per 15 minutes. |
+| `POST` | `/api/admin/logout` | Clear the admin session. |
+| `GET` | `/api/admin/setup` | Create the first admin; additionally requires the `ADMIN_SECRET_KEY` access pass. |
+| `GET/POST/PUT/DELETE` | `/api/admin/products` | List/create/update/delete products. |
+| `GET` | `/api/admin/products/[id]` | Load one product for editing. |
+| `GET/POST/PUT/DELETE` | `/api/admin/categories` | Category management. |
+| `GET/POST/PUT/DELETE` | `/api/admin/brands` | Brand management. |
+| `GET/POST/PUT/DELETE` | `/api/admin/boxes` | Gift box management. |
+| `GET/POST/PUT/DELETE` | `/api/admin/banners` | Hero banner management. |
+| `GET/PUT` | `/api/admin/orders` | List orders and update status, payment status, or cancellation actions. |
+| `GET/POST/PUT/DELETE` | `/api/admin/coupons` | Coupon management. |
+| `POST` | `/api/admin/coupons/validate` | Admin-side coupon validation (public in middleware). |
+| `GET/DELETE` | `/api/admin/reviews` | List or delete reviews. |
+| `GET/DELETE` | `/api/admin/contact` | Contact inbox. |
+| `GET/POST/DELETE` | `/api/admin/newsletter` | Subscriber list, manual add, and delete. |
+| `GET/POST` | `/api/admin/settings` | Read or update site settings. |
+| `POST` | `/api/admin/upload` | Upload and convert an image to Cloudinary. |
+| `GET/POST` | `/api/admin/app-releases` | List or create Android releases. |
+| `PUT/PATCH/DELETE` | `/api/admin/app-releases/[id]` | Update policy/activation or delete a release. |
+| `GET/POST` | `/api/admin/app-releases/github` | List GitHub releases or import an asset as a release. |
+| `POST` | `/api/admin/app-releases/upload-session` | Start a chunked APK upload session. |
+| `GET/DELETE` | `/api/admin/app-releases/upload-session/[id]` | Inspect or discard an upload session. |
+| `PUT` | `/api/admin/app-releases/upload-session/[id]/[index]` | Upload one APK chunk. |
+
+### Examples
+
+Validate a coupon:
+
+```bash
+curl -X POST http://localhost:3000/api/coupons/validate \
+  -H "Content-Type: application/json" \
+  -d '{"code":"WELCOME10","totalAmount":15000,"email":"customer@example.com"}'
+```
+
+Place a guest order with Cash on Delivery:
+
+```bash
+curl -X POST http://localhost:3000/api/checkout \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer": {
+      "name": "Nimal Perera",
+      "email": "nimal@example.com",
+      "phone": "0771234567",
+      "address": "12 Galle Road",
+      "city": "Colombo",
+      "postalCode": "00300",
+      "deliveryNotes": "Leave with the concierge"
+    },
+    "items": [
+      { "_id": "PRODUCT_OBJECT_ID", "name": "Amber Oud", "price": 18500, "quantity": 1 }
+    ],
+    "paymentMethod": "COD",
+    "couponCode": "WELCOME10"
+  }'
+```
+
+Authenticated request:
+
+```bash
+curl http://localhost:3000/api/user/orders \
+  -H "Authorization: Bearer <customer-token>"
+```
+
+Bank Transfer orders must include a `bankSlip` URL produced by the upload flow; the request is rejected without it. The current upload path requires an admin session — see [Known limitations](#known-limitations).
+
+---
+
+## Database
+
+Lumos Store targets **MongoDB Atlas** through Mongoose. The connection is initialized once per server process and reused across Route Handlers.
+
+### Connection behavior (`src/lib/db.ts`)
+
+- Reads `MONGODB_URI` and fails fast if it is missing.
+- For `mongodb+srv://` URIs, uses public DNS resolvers when SRV lookups fail, then falls back to the original resolver list.
+- Caches the connection and reconnect promise on the Node global to survive development reloads.
+- Uses a 10-second server-selection and connect timeout, 45-second socket timeout, and 10-second heartbeat.
+- Pings the database every 5 seconds (2.5-second timeout) and drops stale sockets after network changes.
+- Invalidates the cached connection on `disconnected`, `close`, and `error` events.
+
+### Models
+
+| Model | Collection purpose |
 |---|---|
-| `POST /api/auth/forgot-password` | Request a 6-digit OTP for a registered email |
-| `POST /api/auth/verify-reset-otp` | Verify the OTP and receive a single-use reset token |
-| `POST /api/auth/reset-password` | Set a new password with the reset token |
+| `Admin` | Admin credentials and identity. |
+| `User` | Customers, social providers, saved address, and embedded wishlist IDs. |
+| `Product` | Catalog items, images, variants, stock, discounts, sales count, gift flag. |
+| `Category` | Product categories with slugs, imagery, and active state. |
+| `Brand` | Product brands with slugs and imagery. |
+| `Box` | Curated gift boxes. |
+| `Banner` | Homepage hero banners. |
+| `Cart` | Persisted cart per customer. |
+| `Wishlist` | Persisted wishlist per customer. |
+| `Order` | Order snapshot, totals, payment state, status, cancellation state, stock-restoration flag. |
+| `Coupon` | Discount code, type, value, minimum order, activation. |
+| `Review` | Product rating and comment. |
+| `Contact` | Contact-form messages. |
+| `Newsletter` | Newsletter subscribers. |
+| `Setting` | Single store settings document. |
+| `PasswordReset` | Hashed OTP, reset token digest, attempt counters, TTL expiry. |
+| `AppVersion` | Active Android release, version/build thresholds, checksum, GitHub asset metadata. |
+| `AppReleaseUpload` | Chunked upload session metadata with TTL expiry. |
+| `AppReleaseUploadChunk` | Temporary APK chunk data with a unique `(sessionId, index)` index and TTL expiry. |
+| `Counter` | Reserved sequence helper; not imported by current features. |
 
-Security properties:
+### Relationships and integrity
 
-- OTPs are generated with a cryptographically secure RNG, bcrypt-hashed at rest,
-  expire after 5 minutes, allow 5 attempts, and are replaced by every resend.
-- Resends are rate-limited to one every 60 seconds (per email) and five per hour,
-  plus IP-level and per-email OTP attempt limits.
-- A successful OTP verification consumes the OTP and issues a random reset token
-  (SHA-256 hash stored) valid for 10 minutes and usable once.
-- Responses never reveal whether an email exists. Google/Facebook-only accounts
-  receive an informational email instead of a reset code and are never given a
-  password through this flow.
-- Passwords are hashed with the existing bcrypt approach. `passwordChangedAt` is
-  updated so JWTs issued before the reset are rejected.
-- Configure `RESEND_API_KEY` + `RESEND_FROM_EMAIL` (preferred) or the existing
-  `EMAIL_USER`/`EMAIL_PASS` Gmail SMTP credentials. Passwords are at least 8
-  characters and must contain uppercase, lowercase and a number.
-
-The reset email uses the subject `Your Lumos Store Password Reset Verification
-Code`, shows one 6-digit code as plain selectable text in both the HTML and
-plain-text parts, and states the real expiry timestamp persisted with the OTP.
-Gmail's native "Copy code" action is controlled by Gmail's own detection: the
-template makes the code easy to detect but does not (and cannot) force the button
-to appear. See [`docs/email-delivery.md`](docs/email-delivery.md) for SPF, DKIM
-and DMARC setup and verification (`npm run email:check-dns -- yourdomain.com`).
-
-No manual migration is required. On first use Mongoose creates the new
-`passwordresets` collection with a unique `email` index and a TTL index on
-`expiresAt`, and adds the optional `passwordChangedAt` field to user documents.
-Existing accounts without that field continue to work unchanged.
+- `Product.category` and `Product.brand` reference their collections.
+- Orders store item snapshots (name, price, discount, quantity, image) so historical invoices do not change when a product is edited.
+- `Review.product` references a product; testimonials on the homepage are reviews with `rating >= 4`.
+- `Cart` and `Wishlist` are keyed by user, and both are cleared or toggled through the authenticated API.
+- Unique indexes protect user emails, product slugs, the active release per platform, and `(platform, latestBuildNumber)`.
+- Checkout decrements stock and increments `salesCount`; cancellation restores stock exactly once using `stockRestored`.
 
 ---
 
-## 🔍 SEO & Search Engine Optimization
+## Deployment
 
-1. **Dynamic `sitemap.xml` (`src/app/sitemap.ts`):**
-   - Automatically crawls and serves all static pages (Home, Shop, Contact, Policies).
-   - Dynamically fetches all live products (`/products/[slug]`), categories, and brands from MongoDB with their `lastModified` dates.
-   - Built-in ISR caching with `revalidate = 3600` (1 hour) for high performance and up-to-date indexing.
+The application is designed for **Vercel** with **MongoDB Atlas** and **Cloudinary**.
 
-2. **Dynamic `robots.txt` (`src/app/robots.ts`):**
-   - Configures crawlers (Googlebot, Bingbot, etc.) to index public store pages.
-   - Disallows sensitive endpoints (`/admin/`, `/api/`, `/cart`, `/checkout`, `/track-order`).
-   - Declares the sitemap URL automatically.
+### Steps
 
----
+1. Push the web project to its Git repository.
+2. Import the project into Vercel. The default build command is `next build`; no custom output directory is required.
+3. Add every required environment variable to the Vercel project for Production, Preview, and Development as appropriate.
+4. Allow Vercel egress in the MongoDB Atlas IP access list, and verify the Atlas cluster is reachable from the deployment region.
+5. Deploy, then open the production URL and confirm the storefront, `/api/settings`, and the admin login page load.
+6. Bootstrap the first admin using the secret-key flow described in [Getting Started](#getting-started), then change the seed password.
+7. Configure site settings, catalog data, and (if applicable) the Android release.
+8. If Google sign-in is enabled, add `https://<your-domain>/api/auth/google/callback` to the authorized redirect URIs and set `NEXT_PUBLIC_BASE_URL` to the same origin.
+9. Verify email authentication with `npm run email:check-dns` and review [docs/email-delivery.md](docs/email-delivery.md).
 
-## ☁️ Image Uploads
+### Deployment configuration
 
-All product images, category images, brand logos, banner images, and bank transfer slips are uploaded directly to **Cloudinary** via the `/admin/upload` API route. Images are returned as secure URLs and stored in MongoDB.
+- `vercel.json` sets an `ignoreCommand` that skips a deployment when only the `mobile/` directory changed.
+- `next.config.ts` allow-lists `res.cloudinary.com` for optimized images.
+- APK upload and download handlers declare `runtime = "nodejs"` and `maxDuration = 300` because large release files may take longer than a standard function invocation.
+- `sitemap.ts` is revalidated hourly and falls back to static routes if the database is unavailable.
+- No Dockerfile, CI workflow, or infrastructure-as-code file is committed; deployments rely on Vercel's Git integration.
 
----
+### Operational checklist
 
-## 📲 Direct Android APK updates
-
-The Android app checks the public `GET /api/mobile/app-update` endpoint after startup. All release management routes use the existing admin authentication middleware. APKs are published as GitHub Release assets; the GitHub token stays on the server. The app verifies the download size and SHA-256, then checks the APK package name and signing certificate before opening Android's installer. Installation always requires Android's user confirmation; silent installation and Google Play are not used.
-
-### Configuration and signing
-
-Configure `GITHUB_OWNER`, `GITHUB_REPO`, and a server-only `GITHUB_TOKEN` with Contents read/write permission for that repository, in addition to the existing MongoDB and admin-authentication configuration. APK uploads are staged in MongoDB in 4 MiB chunks to work around serverless request-body limits. Allow temporary database storage equal to the APK size. The publish route has a 300-second execution limit; large or slow transfers may require a deployment plan/runtime with sufficient function duration. For older setups, `GITHUB_REPOSITORY=owner/repository` remains supported as a fallback.
-
-The Android application ID remains `com.example.ecommerce_app`. Create a dedicated release key once, store it securely outside the repository, and keep a protected backup. For example, from PowerShell:
-
-```powershell
-keytool -genkeypair -v -keystore C:\secure\lumos-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lumos-release
-$env:ANDROID_KEYSTORE_PATH = "C:\secure\lumos-release.jks"
-$env:ANDROID_KEYSTORE_PASSWORD = "<keystore password>"
-$env:ANDROID_KEY_ALIAS = "lumos-release"
-$env:ANDROID_KEY_PASSWORD = "<key password>"
-```
-
-The keystore and passwords are ignored by Git. Never generate a new key for an app already distributed to users: every future update must use the exact same signing key. The project had no existing release keystore; confirm that no APK signed with the old debug key has been distributed before starting this key lineage.
-
-Build a signed APK from the `mobile` directory, incrementing the build number for every release:
-
-```powershell
-flutter build apk --release --build-name=1.0.1 --build-number=2
-```
-
-The output is `mobile/build/app/outputs/flutter-apk/app-release.apk`. Release builds fail if the four signing environment variables are missing. Version/build values in the admin release must match the APK you built.
-
-### Publishing and user update flow
-
-1. Deploy the backend and web dashboard with the GitHub repository/token and MongoDB storage configured.
-2. Sign in to the admin dashboard and open **App Updates**.
-3. Enter the APK's version/build, minimum supported version/build, update message, and release notes; choose the APK and publish. The dashboard validates the APK archive, displays upload progress, and activates the new release. Previous releases remain available to activate or delete.
-4. On Android, users receive an optional dialog when a higher build is published. A forced update or installed build below the minimum build blocks the app until the user completes the update. The APK downloads to app cache and is discarded/re-downloaded if interrupted or invalid.
-5. Android may ask the user to allow this app to install unknown apps. After permission is granted, retry the update; Android then presents its normal install confirmation.
-
-For a real-device test, install the signed release APK, publish a higher build signed with the same keystore, then open/resume the older app while online. Exercise optional dismissal, mandatory update, download retry, checksum rejection, unknown-app permission, installer cancellation, and successful installation. Use a staging deployment and test devices before publishing a forced release; a forced update intentionally prevents access until the minimum supported build is installed. The app currently points to the production API base URL in `mobile/lib/services/api_service.dart`.
+- Keep the MongoDB Atlas connection string, JWT secret, Cloudinary secret, Gmail app password, Resend key, and GitHub token server-side only.
+- Use a dedicated Gmail app password rather than the account password.
+- Verify the Resend sending domain before switching password-reset mail away from Gmail SMTP.
+- Confirm the deployed commit actually includes the latest admin app build before publishing an update.
+- Rotate the admin seed password and any credentials used during bootstrap.
 
 ---
 
-## 🌐 Deployment
+## Security
 
-This app can be deployed to **Vercel** in minutes:
+### Authentication and sessions
 
-1. Push your code to GitHub
-2. Import the repository on [vercel.com](https://vercel.com)
-3. Add all environment variables from `.env.local` in the Vercel dashboard
-4. Click **Deploy**
+- Passwords are hashed with bcrypt (cost factor 10).
+- Customer JWTs are valid for 30 days and stored in `httpOnly`, `SameSite=Lax` cookies that are `Secure` in production.
+- Mobile clients receive the same JWT as a Bearer token.
+- Password changes set `passwordChangedAt`; tokens issued earlier are rejected by `/api/auth/me` and the shared verification helper.
+- Social login verifies Google ID tokens or Facebook access tokens before creating a local session.
 
-> Make sure your MongoDB Atlas cluster allows connections from Vercel's IP ranges (or use `0.0.0.0/0` for development).
+### Admin protection
+
+- Admin pages and APIs are protected by `src/middleware.ts`.
+- Admin JWTs are verified with Web Crypto (HS256) before a request reaches an admin route.
+- With `ADMIN_SECRET_KEY` set, `/admin/login` requires a `?key=` visit that sets a 4-hour `admin_access_pass` cookie; unauthorized visits are disguised as 404 responses.
+- `/api/admin/setup` is blocked unless the access pass matches the configured secret.
+- Login attempts are limited to 5 per IP per 15 minutes, and successful logins reset the counter.
+
+### Checkout and order integrity
+
+- Product existence, variant selection, stock, and current prices are re-read from MongoDB.
+- Delivery fees and free-delivery thresholds come from site settings.
+- Coupons are validated for active state and minimum order amount, and percentage/fixed discounts are recalculated on the server.
+- Bank Transfer orders require a bank-slip URL. The storefront and mobile clients upload the slip through `/api/admin/upload`, which is admin-protected (see [Known limitations](#known-limitations)).
+- Stock is decremented atomically; cancellation restores stock once, guarded by `stockRestored`.
+- Paid bank-transfer cancellations become admin-reviewed requests instead of immediate cancellations.
+
+### Password recovery
+
+- 6-digit codes are generated with a cryptographically secure RNG and stored only as bcrypt hashes.
+- Codes expire after 5 minutes, allow 5 attempts, and enforce a 60-second resend cooldown.
+- Requests are limited to 5 per email per hour and 10 per IP per 15 minutes.
+- Reset tokens are 32 random bytes; only their SHA-256 digest is stored, and they expire after 10 minutes.
+- The forgot-password endpoint returns the same message whether or not an account exists.
+
+### Release integrity
+
+- APK uploads are validated as ZIP archives containing an `AndroidManifest.xml`, with bounded size and SHA-256 verification.
+- The mobile client re-verifies the downloaded APK hash and signing certificate before invoking the installer.
+- GitHub asset downloads are proxied only from `*.githubusercontent.com`.
+
+### Known limitations
+
+- **Bank Transfer slip upload:** both the storefront checkout and the mobile app post slips to `/api/admin/upload`, and `src/middleware.ts` requires an admin session for every `/api/admin/*` route. Until a public upload route is added or that path is exempted, Bank Transfer checkout cannot complete without an admin session. Cash on Delivery is unaffected.
+- Rate-limit counters are held in process memory. On serverless deployments they apply per instance; the password-reset flow adds a database-backed cooldown for cross-instance consistency. Use a shared store (for example Redis) if strict global limits are required.
+- The admin bootstrap route defines a default seed account. Rotate its password immediately after first login.
+- No Content-Security-Policy or HSTS headers are configured in the repository; add them at the hosting or proxy layer if required.
+- Public review submission does not require authentication, so reviews should be moderated from the admin dashboard.
 
 ---
 
-## 📄 License
+## Scripts and Operations
 
-This project is for private/commercial use. All rights reserved.
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the Next.js development server. |
+| `npm run build` | Create a production build. |
+| `npm start` | Serve the production build. |
+| `npm run lint` | Run ESLint. |
+| `npm run email:check-dns` | Check SPF, DKIM, and DMARC records for the configured sending domain. |
+
+### Mobile release operations
+
+1. Build and sign the Flutter APK.
+2. In **Admin → App updates**, start a chunked upload or import a GitHub Release asset.
+3. Enter the version, build number, minimum supported build, force-update policy, release notes, and SHA-256.
+4. Activate the release. Only one Android release can be active at a time.
+5. The mobile app checks `/api/mobile/app-update?platform=android` on launch and on resume (at most once every six hours unless the user retries).
+
+---
+
+## Further Documentation
+
+- [Email delivery and DNS checks](docs/email-delivery.md)
+- [Email authentication diagnostic script](scripts/check-email-auth.mjs)
+- [Next.js App Router documentation](https://nextjs.org/docs/app)
+- [MongoDB Atlas documentation](https://www.mongodb.com/docs/atlas/)
+- [Cloudinary Node.js SDK](https://cloudinary.com/documentation/node_integration)
+- [Vercel deployment documentation](https://vercel.com/docs)
+- [Resend documentation](https://resend.com/docs)
+- [Google OAuth 2.0 for web server applications](https://developers.google.com/identity/protocols/oauth2/web-server)
