@@ -1,5 +1,6 @@
 // src/lib/db.ts
 import dns from "node:dns";
+import type { LookupOneOptions } from "node:dns";
 import mongoose from "mongoose";
 
 const MONGODB_URI = process.env.MONGODB_URI!;
@@ -10,25 +11,77 @@ if (!MONGODB_URI) {
 
 const DNS_FALLBACK_CODES = new Set(["ENOTFOUND", "ETIMEOUT", "ESERVFAIL", "ECONNREFUSED", "EREFUSED"]);
 
+const fallbackResolver = new dns.Resolver();
+fallbackResolver.setServers(["8.8.8.8", "1.1.1.1"]);
+
+type LookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address: string | dns.LookupAddress[],
+  family?: number,
+) => void;
+
+function lookupWithFallback(
+  hostname: string,
+  options: LookupOneOptions | number | LookupCallback,
+  callback?: LookupCallback,
+) {
+  const cb: LookupCallback =
+    typeof options === "function" ? options : (callback as LookupCallback);
+  const opts = typeof options === "function" || typeof options === "number" ? {} : options;
+
+  dns.lookup(hostname, opts, (err, address, family) => {
+    if (!err) {
+      cb(null, address, family);
+      return;
+    }
+
+    fallbackResolver.resolve4(hostname, (resolveErr, addresses) => {
+      if (resolveErr || !addresses?.length) {
+        cb(err, "");
+        return;
+      }
+      if ((opts as { all?: boolean })?.all) {
+        cb(
+          null,
+          addresses.map((ip) => ({ address: ip, family: 4 })),
+        );
+        return;
+      }
+      cb(null, addresses[0], 4);
+    });
+  });
+}
+
 async function connectWithDnsFallback(opts: mongoose.ConnectOptions) {
   dns.setDefaultResultOrder?.("ipv4first");
 
-  try {
-    return await mongoose.connect(MONGODB_URI, opts);
-  } catch (error) {
-    const err = error as NodeJS.ErrnoException | undefined;
-    const isSrvLookupFailure =
-      MONGODB_URI.startsWith("mongodb+srv://") &&
-      (DNS_FALLBACK_CODES.has(err?.code || "") ||
-        (err?.message || "").includes("querySrv"));
+  if (MONGODB_URI.startsWith("mongodb+srv://")) {
+    // Hotspot and home-router DNS on Windows often drop Atlas SRV/CNAME lookups.
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  }
 
-    if (!isSrvLookupFailure) {
+  const connectOpts = {
+    family: 4,
+    serverSelectionTimeoutMS: 10000,
+    lookup: lookupWithFallback,
+    ...opts,
+  } as mongoose.ConnectOptions;
+
+  try {
+    return await mongoose.connect(MONGODB_URI, connectOpts);
+  } catch (error) {
+    const err = error as (NodeJS.ErrnoException & { name?: string }) | undefined;
+    const isNetworkOrDnsError =
+      err?.name === "MongooseServerSelectionError" ||
+      DNS_FALLBACK_CODES.has(err?.code || "") ||
+      (err?.message || "").includes("querySrv");
+
+    if (!isNetworkOrDnsError || !MONGODB_URI.startsWith("mongodb+srv://")) {
       throw error;
     }
 
-    // Home/router DNS on Windows often drops SRV/TXT queries; retry via public resolvers.
     dns.setServers(["8.8.8.8", "1.1.1.1"]);
-    return await mongoose.connect(MONGODB_URI, opts);
+    return await mongoose.connect(MONGODB_URI, connectOpts);
   }
 }
 
